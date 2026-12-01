@@ -39,7 +39,9 @@ Only the future production fetch runner can contact the official portals. Use fi
 
 ## Runtime
 
-The Arabic shell is at `/`. The database readiness route is at `/api/health`. The local job commands are `pnpm run job:fetch`, `pnpm run job:fetch --silent`, and `pnpm run job:dispatch`. Each probes PostgreSQL and closes its pool before exit.
+The Arabic shell is at `/`. The database readiness route is at `/api/health`. The fetch job requires the production runner and `SOURCE_USER_AGENT`. Add `--silent` for a backfill that records changes without immediate notices. The dispatch stub and fetch job probe PostgreSQL and close their pools before exit.
+
+Run source integration tests with `bash scripts/test-source-offline.sh --db -- pnpm test:integration`. Start the existing test database service first. The script isolates network traffic and connects only to `roznama_test`. The CLI smoke test uses portal fixtures.
 
 Build the production image with `docker build -t roznama:t000 .`. The image listens on port `3000`. The planned VPS Compose deployment under `/opt/roznama` maps `127.0.0.1:3200:3000` behind the existing Caddy and keeps PostgreSQL 17 private.
 
