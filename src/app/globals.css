@@ -1,0 +1,24 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: light dark;
+  --page: #eef3f0;
+  --surface: #fdfefc;
+  --ink: #14302a;
+  --line: #d5e2da;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #0a1411;
+    --surface: #101c18;
+    --ink: #e4eee9;
+    --line: #2b3d36;
+  }
+}
+
+body {
+  background: var(--page);
+  color: var(--ink);
+  font-family: 'IBM Plex Sans Arabic', Tahoma, 'Segoe UI', sans-serif;
+}

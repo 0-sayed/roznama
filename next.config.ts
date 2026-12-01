@@ -1,0 +1,19 @@
+import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import type { NextConfig } from 'next';
+
+export default function configureNext(phase: string): NextConfig {
+  return {
+    distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
+    output: 'standalone',
+    poweredByHeader: false,
+    serverExternalPackages: ['pino', 'pg'],
+    async headers() {
+      return [
+        {
+          source: '/sw.js',
+          headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+        },
+      ];
+    },
+  };
+}

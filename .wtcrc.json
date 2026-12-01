@@ -1,0 +1,10 @@
+{
+  "portStride": 10,
+  "envOverrides": {
+    "DATABASE_URL": "postgresql://127.0.0.1:${POSTGRES_PORT}/roznama",
+    "TEST_DATABASE_URL": "postgresql://127.0.0.1:${TEST_POSTGRES_PORT}/roznama_test",
+    "APP_PORT": "",
+    "APP_ORIGIN": "",
+    "BETTER_AUTH_URL": ""
+  }
+}
