@@ -85,10 +85,11 @@ it(
         ({ silent, immediateEligible }) => silent && !immediateEligible,
       ),
     ).toBe(true);
-    const deliveryTables =
-      await db.execute(sql`select to_regclass('public.reminder_deliveries') as reminders,
-    to_regclass('public.change_deliveries') as changes`);
-    expect(deliveryTables.rows).toEqual([{ reminders: null, changes: null }]);
+    const deliveryCounts = await db.execute(sql`
+      select (select count(*) from reminder_deliveries)::int as reminders,
+        (select count(*) from change_deliveries)::int as changes
+    `);
+    expect(deliveryCounts.rows).toEqual([{ reminders: 0, changes: 0 }]);
     const retry = await command();
     expect(retry.stdout).not.toContain('source.committed');
     expect(await db.select().from(sourceRuns)).toEqual(before.runs);

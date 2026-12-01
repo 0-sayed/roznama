@@ -1,4 +1,4 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQLWrapper } from 'drizzle-orm';
 import {
   boolean,
   check,
@@ -16,6 +16,10 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import type { Choices } from '../../modules/preferences/choices';
+import type {
+  DeliveryChannel,
+  Target,
+} from '../../modules/reminders/contracts';
 import type {
   EventType,
   RunMode,
@@ -258,6 +262,21 @@ export const sourceFetchRequests = pgTable(
   ],
 );
 
+export const reminderFetchBatches = pgTable(
+  'reminder_fetch_batches',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    startedAt: time('started_at').notNull(),
+    sealedAt: time('sealed_at'),
+    plannedAt: time('planned_at'),
+  },
+  (table) => [
+    index('reminder_batches_unplanned_idx')
+      .on(table.startedAt)
+      .where(sql`${table.plannedAt} is null`),
+  ],
+);
+
 export const sourceRuns = pgTable(
   'source_runs',
   {
@@ -267,6 +286,9 @@ export const sourceRuns = pgTable(
       .notNull()
       .references(() => sources.id),
     requestId: uuid('request_id').references(() => sourceFetchRequests.id),
+    reminderBatchId: uuid('reminder_batch_id').references(
+      () => reminderFetchBatches.id,
+    ),
     runKey: text('run_key').notNull(),
     attempt: integer('attempt').notNull(),
     scheduledSlot: time('scheduled_slot'),
@@ -303,6 +325,7 @@ export const sourceRuns = pgTable(
         sql`${table.outcome} = 'succeeded' and ${table.scheduledSlot} is not null`,
       ),
     index('source_runs_recent_idx').on(table.sourceId, table.startedAt),
+    index('source_runs_reminder_batch_idx').on(table.reminderBatchId),
     check('source_runs_attempt_check', sql`${table.attempt} > 0`),
     check(
       'source_runs_trigger_check',
@@ -352,6 +375,221 @@ export const sourceChanges = pgTable(
     check(
       'source_changes_silence_check',
       sql`not (${table.silent} and ${table.immediateEligible})`,
+    ),
+  ],
+);
+
+const deliveryStates = [
+  'pending',
+  'claimed',
+  'accepted',
+  'superseded',
+  'expired',
+  'failed',
+  'unknown',
+] as const;
+
+function deliveryColumns() {
+  return {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    channel: text('channel', { enum: ['email', 'push'] })
+      .$type<DeliveryChannel>()
+      .notNull(),
+    dueAt: time('due_at').notNull(),
+    expiresAt: time('expires_at').notNull(),
+    nextAttemptAt: time('next_attempt_at').notNull(),
+    state: text('state', { enum: deliveryStates }).notNull().default('pending'),
+    claimToken: uuid('claim_token'),
+    claimExpiresAt: time('claim_expires_at'),
+  };
+}
+
+function deliveryConstraints(
+  name: string,
+  table: {
+    state: SQLWrapper;
+    claimToken: SQLWrapper;
+    claimExpiresAt: SQLWrapper;
+    expiresAt: SQLWrapper;
+    dueAt: SQLWrapper;
+    channel: SQLWrapper;
+  },
+) {
+  return [
+    check(
+      name + '_state_check',
+      sql`${table.state} in ('pending', 'claimed', 'accepted', 'superseded', 'expired', 'failed', 'unknown')`,
+    ),
+    check(name + '_channel_check', sql`${table.channel} in ('email', 'push')`),
+    check(
+      name + '_claim_check',
+      sql`(${table.state} = 'claimed' and ${table.claimToken} is not null and ${table.claimExpiresAt} is not null) or (${table.state} <> 'claimed' and ${table.claimToken} is null and ${table.claimExpiresAt} is null)`,
+    ),
+    check(name + '_expiry_check', sql`${table.expiresAt} > ${table.dueAt}`),
+  ];
+}
+
+export const reminderDeliveries = pgTable(
+  'reminder_deliveries',
+  {
+    ...deliveryColumns(),
+    eventId: text('event_id').notNull(),
+    scheduleVersion: integer('schedule_version').notNull(),
+    leadDays: integer('lead_days').notNull(),
+    targetDay: date('target_day', { mode: 'string' }).notNull(),
+  },
+  (table) => [
+    ...deliveryConstraints('reminder_deliveries', table),
+    unique('reminder_deliveries_dedup').on(
+      table.eventId,
+      table.scheduleVersion,
+      table.leadDays,
+      table.userId,
+      table.channel,
+    ),
+    check(
+      'reminder_deliveries_schedule_check',
+      sql`${table.scheduleVersion} > 0 and ${table.leadDays} in (1, 3, 7, 14, 30)`,
+    ),
+    index('reminder_deliveries_user_idx').on(table.userId),
+    index('reminder_deliveries_due_idx')
+      .on(table.nextAttemptAt)
+      .where(sql`${table.state} = 'pending'`),
+    index('reminder_deliveries_claim_idx')
+      .on(table.claimExpiresAt)
+      .where(sql`${table.state} = 'claimed'`),
+  ],
+);
+
+export const changeDeliveries = pgTable(
+  'change_deliveries',
+  {
+    ...deliveryColumns(),
+    batchId: uuid('batch_id')
+      .notNull()
+      .references(() => reminderFetchBatches.id),
+    sourceChangeIds: uuid('source_change_ids').array().notNull(),
+    eventId: text('event_id').notNull(),
+    target: jsonb('target').$type<Target>(),
+  },
+  (table) => [
+    ...deliveryConstraints('change_deliveries', table),
+    unique('change_deliveries_dedup').on(table.batchId, table.userId),
+    index('change_deliveries_user_idx').on(table.userId),
+    index('change_deliveries_due_idx')
+      .on(table.nextAttemptAt)
+      .where(sql`${table.state} = 'pending'`),
+    index('change_deliveries_claim_idx')
+      .on(table.claimExpiresAt)
+      .where(sql`${table.state} = 'claimed'`),
+  ],
+);
+
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    expiresAt: time('expires_at'),
+    active: boolean('active').notNull().default(true),
+    seenAt: time('seen_at').notNull(),
+    generation: integer('generation').notNull().default(1),
+  },
+  (table) => [
+    index('push_subscriptions_owner_idx').on(table.userId, table.active),
+    check('push_subscriptions_generation_check', sql`${table.generation} > 0`),
+  ],
+);
+
+const attemptStates = [
+  'started',
+  'accepted',
+  'retryable',
+  'rejected',
+  'retired',
+  'unknown',
+] as const;
+export const deliveryAttempts = pgTable(
+  'delivery_attempts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    reminderId: uuid('reminder_id').references(() => reminderDeliveries.id, {
+      onDelete: 'cascade',
+    }),
+    changeId: uuid('change_id').references(() => changeDeliveries.id, {
+      onDelete: 'cascade',
+    }),
+    testRequestId: uuid('test_request_id'),
+    subscriptionId: uuid('subscription_id').references(
+      () => pushSubscriptions.id,
+      { onDelete: 'cascade' },
+    ),
+    generation: integer('generation'),
+    ordinal: integer('ordinal').notNull(),
+    startedAt: time('started_at').notNull(),
+    completedAt: time('completed_at'),
+    retryAfterAt: time('retry_after_at'),
+    state: text('state', { enum: attemptStates }).notNull().default('started'),
+    code: text('code'),
+    target: jsonb('target').$type<Target>().notNull(),
+  },
+  (table) => [
+    unique('delivery_attempt_test_dedup').on(table.userId, table.testRequestId),
+    index('delivery_attempt_reminder_idx').on(table.reminderId),
+    index('delivery_attempt_change_idx').on(table.changeId),
+    index('delivery_attempt_foreground_idx').on(
+      table.userId,
+      table.subscriptionId,
+      table.generation,
+      table.completedAt,
+      table.id,
+    ),
+    check(
+      'delivery_attempt_parent_check',
+      sql`num_nonnulls(${table.reminderId}, ${table.changeId}, ${table.testRequestId}) = 1`,
+    ),
+    check(
+      'delivery_attempt_ordinal_check',
+      sql`${table.ordinal} > 0 and ((${table.subscriptionId} is null and ${table.generation} is null) or (${table.subscriptionId} is not null and ${table.generation} is not null and ${table.generation} > 0))`,
+    ),
+    check(
+      'delivery_attempt_state_check',
+      sql`${table.state} in ('started', 'accepted', 'retryable', 'rejected', 'retired', 'unknown') and ((${table.state} = 'started') = (${table.completedAt} is null))`,
+    ),
+  ],
+);
+
+export const dispatchRuns = pgTable(
+  'dispatch_runs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    startedAt: time('started_at').notNull(),
+    completedAt: time('completed_at'),
+    baselineCompletedAt: time('baseline_completed_at'),
+    outcome: text('outcome', { enum: ['running', 'succeeded', 'failed'] })
+      .notNull()
+      .default('running'),
+    counts: jsonb('counts')
+      .$type<Record<string, number>>()
+      .notNull()
+      .default({}),
+  },
+  (table) => [
+    index('dispatch_runs_completed_idx').on(table.completedAt),
+    check(
+      'dispatch_runs_outcome_check',
+      sql`${table.outcome} in ('running', 'succeeded', 'failed')`,
     ),
   ],
 );
