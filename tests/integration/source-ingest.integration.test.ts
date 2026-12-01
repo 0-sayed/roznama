@@ -251,8 +251,11 @@ it('records closing changes, early closure and reopening with a single version b
     await commitCompleteSnapshot(
       client,
       await run('istitlaa'),
-      snapshot({ ...extended, state: 'closed', allowComment: false }),
-      later,
+      {
+        ...snapshot({ ...extended, state: 'closed', allowComment: false }),
+        closedObservedDays: new Map([[extended.externalId, '2027-01-07']]),
+      },
+      new Date('2027-01-07T21:00:00Z'),
     );
     const closing = (
       await db
@@ -321,7 +324,10 @@ it('records closing changes, early closure and reopening with a single version b
     await commitCompleteSnapshot(
       client,
       await run('istitlaa'),
-      snapshot({ ...extended, state: 'closed' }),
+      {
+        ...snapshot({ ...extended, state: 'closed' }),
+        closedObservedDays: new Map([[extended.externalId, '2027-01-09']]),
+      },
       new Date('2027-01-09T03:00:00Z'),
     );
     expect(
@@ -355,7 +361,7 @@ it('rolls back event and revision writes when a later item fails in the same tra
         snapshot(next, next),
         later,
       ),
-    ).rejects.toThrow();
+    ).rejects.toThrow('Duplicate source item in snapshot');
     expect(await db.select().from(events)).toEqual(first);
     expect(await db.select().from(sourceChanges)).toHaveLength(revisionCount);
     expect(

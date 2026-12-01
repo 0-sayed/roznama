@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { expect, it, vi } from 'vitest';
 import { createPortalGet, PortalFailure } from '../../src/modules/sources/http';
 import {
@@ -7,19 +8,22 @@ import {
 } from '../../src/modules/sources/runner';
 import type { PortalGet, SourceId } from '../../src/modules/sources/types';
 import { getPool } from '../../src/server/db/client';
-import {
-  events,
-  sourceChanges,
-  sourceFetchRequests,
-  sourceRuns,
-  sources,
-} from '../../src/server/db/schema';
+import * as schema from '../../src/server/db/schema';
 import { portalFixtureFetch } from '../fixtures/sources/transport.mjs';
 import {
   installSourceDatabaseHooks,
   sourceDb as db,
   testDatabaseUrl,
 } from './helpers/source-db';
+
+const {
+  events,
+  sourceChanges,
+  sourceFetchRequests,
+  sourceItems,
+  sourceRuns,
+  sources,
+} = schema;
 
 installSourceDatabaseHooks();
 
@@ -146,6 +150,162 @@ it('covers both Riyadh slots and skips the same successful run without rewriting
       await readSourceHealth(db, new Date(evening.getTime() + 19 * 3_600_000))
     ).every(({ stale }) => stale),
   ).toBe(true);
+});
+
+it('does not count the next slot as covered by a manual run that started before it', async () => {
+  expect((await job()).ok).toBe(true);
+  await db
+    .insert(sourceFetchRequests)
+    .values({ sourceId: 'uqn', mode: 'normal' });
+  const entered = Promise.withResolvers<undefined>();
+  const proceed = Promise.withResolvers<undefined>();
+  const owner = job({
+    now: () => new Date(evening.getTime() - 60_000),
+    getForSource: (source, signal) => {
+      const get = getter(source, signal);
+      return async (url, validators) => {
+        if (source === 'uqn' && url.pathname === '/rssFeed/21') {
+          entered.resolve(undefined);
+          await proceed.promise;
+        }
+        return get(url, validators);
+      };
+    },
+  });
+  try {
+    await entered.promise;
+    expect((await job()).sources.uqn).toBe('completed');
+    const overlap = await job({ now: () => evening });
+    expect(overlap).toMatchObject({
+      ok: false,
+      sources: { uqn: 'locked', istitlaa: 'succeeded' },
+    });
+  } finally {
+    proceed.resolve(undefined);
+    await owner;
+  }
+  expect(await job({ now: () => evening })).toMatchObject({
+    ok: true,
+    sources: { uqn: 'succeeded', istitlaa: 'completed' },
+  });
+});
+
+it('reads last success, current slot coverage and last run together in one statement', async () => {
+  await job();
+  const logQuery = vi.fn();
+  const observedDb = drizzle(getPool(testDatabaseUrl), {
+    schema,
+    logger: { logQuery },
+  });
+  const health = await readSourceHealth(
+    observedDb,
+    new Date(morning.getTime() + 3_600_000),
+  );
+  expect(health).toHaveLength(2);
+  for (const source of health) {
+    expect(source).toMatchObject({
+      schedule: 'on_time',
+      scheduledSlot: morning,
+      lastSuccessAt: morning,
+      lastRun: { sourceId: source.source, outcome: 'succeeded' },
+      stale: false,
+    });
+  }
+  expect(logQuery).toHaveBeenCalledTimes(1);
+});
+
+it('resumes the next UQN audit past missing pages without rewriting their retained items', async () => {
+  await job();
+  const [item] = await db
+    .select()
+    .from(sourceItems)
+    .where(eq(sourceItems.sourceId, 'uqn'));
+  if (!item) throw Error('Missing the initial UQN fixture');
+  const stored = { ...item, id: undefined };
+  await db.insert(sourceItems).values(
+    ['4002397', '4002398', '4002399'].map((id) => ({
+      ...stored,
+      externalId: id,
+      officialUrl: stored.officialUrl.replace(stored.externalId, id),
+    })),
+  );
+  const firstAudit = vi.fn();
+  const getForSource = (source: SourceId, signal: AbortSignal): PortalGet => {
+    const get = getter(source, signal);
+    return (url, validators) => {
+      if (
+        source === 'uqn' &&
+        url.pathname.includes('/decisions-and-regulations/')
+      ) {
+        const id = url.pathname.split('/').at(-1);
+        firstAudit(id);
+        if (id?.startsWith('40023'))
+          return Promise.reject(
+            new PortalFailure('http_error', undefined, 404),
+          );
+      }
+      return get(url, validators);
+    };
+  };
+  expect((await job({ now: () => evening, getForSource })).ok).toBe(true);
+  expect(firstAudit.mock.calls).toEqual([['4002397'], ['4002398']]);
+  firstAudit.mockClear();
+  const nextMorning = new Date('2026-12-13T07:30:00+03:00');
+  expect((await job({ now: () => nextMorning, getForSource })).ok).toBe(true);
+  expect(firstAudit.mock.calls).toEqual([['4002399'], [stored.externalId]]);
+  expect(
+    (
+      await db
+        .select()
+        .from(sourceItems)
+        .where(eq(sourceItems.externalId, '4002397'))
+    )[0],
+  ).toMatchObject({
+    officialUrl: stored.officialUrl.replace(stored.externalId, '4002397'),
+    lastObservedAt: morning,
+  });
+});
+
+it('commits an observed old closed row when its last stored schedule is active', async () => {
+  const beforeClosure: typeof globalThis.fetch = async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const status = url.searchParams.get('projStatus');
+    if (status === '1')
+      return Response.json({ projects: [], TotalSearchResults: 0 });
+    const response = await portalFixtureFetch(input, init);
+    if (status !== '2,3,5') return response;
+    return new Response(
+      (await response.text()).replace('fixture-6', 'fixture-7'),
+    );
+  };
+  expect(
+    (
+      await job({
+        getForSource: (source, signal) =>
+          source === 'istitlaa'
+            ? getter(source, signal, beforeClosure)
+            : getter(source, signal),
+      })
+    ).ok,
+  ).toBe(true);
+  const [tracked] = await db
+    .select()
+    .from(sourceItems)
+    .where(eq(sourceItems.externalId, 'fixture-7'));
+  if (!tracked) throw Error('Missing the tracked consultation fixture');
+  const closeId = tracked.id + ':consultation_close';
+  const readClose = () =>
+    db.select().from(events).where(eq(events.id, closeId));
+  expect(await readClose()).toMatchObject([{ schedulable: true }]);
+  const laterSlot = new Date('2027-02-01T07:30:00+03:00');
+  expect((await job({ now: () => laterSlot })).ok).toBe(true);
+  expect(await readClose()).toMatchObject([
+    {
+      schedulable: false,
+      eventDate: '2026-12-09',
+      scheduleVersion: 2,
+    },
+  ]);
 });
 
 it.each([

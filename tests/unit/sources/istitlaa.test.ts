@@ -160,3 +160,66 @@ it('keeps dates and a warning for verified unclassified projects', async () => {
     ]),
   });
 });
+
+it('skips unrelated verified old closures before inspecting their details, and retains tracked closures', async () => {
+  const today = '2027-02-01';
+  const malformedDetails = fixture('closed-ar').replace(
+    '/ar/Pages/',
+    '/en/Pages/',
+  );
+  const ignored = await readIstitlaa(
+    portal({ 'closed-ar': malformedDetails }),
+    { today },
+  );
+  expect(ignored).toMatchObject({ complete: true });
+  if (!ignored.complete) throw Error(ignored.reason);
+  expect(
+    ignored.items.some(({ externalId }) => externalId === 'fixture-7'),
+  ).toBe(false);
+  const context = { today, trackedActive: new Set(['fixture-7']) };
+  await expect(readIstitlaa(portal(), context)).resolves.toMatchObject({
+    complete: true,
+    items: expect.arrayContaining([
+      expect.objectContaining({ externalId: 'fixture-7', state: 'closed' }),
+    ]),
+  });
+  await expect(
+    readIstitlaa(portal({ 'closed-ar': malformedDetails }), context),
+  ).resolves.toMatchObject({ complete: false, reason: 'invalid_url' });
+  await expect(
+    readIstitlaa(
+      portal({
+        'closed-ar': fixture('closed-ar').replace('29/06/1448', '99/06/1448'),
+      }),
+      { today },
+    ),
+  ).resolves.toMatchObject({ complete: false, reason: 'invalid_date' });
+});
+
+it.each([
+  ['2026-12-08T20:59:59.999Z', '2026-12-08'],
+  ['2026-12-08T21:00:00.000Z', '2026-12-09'],
+])(
+  'records the Riyadh day of the Arabic closed page at %s',
+  async (instant, day) => {
+    let clock = new Date(instant);
+    const fallback = portal();
+    const get: PortalGet = (url, validators) => {
+      if (
+        url.searchParams.get('projStatus') === '1' &&
+        url.searchParams.get('lang') === 'en'
+      ) {
+        clock = new Date('2026-12-08T21:01:00.000Z');
+      }
+      return fallback(url, validators);
+    };
+    const result = await readIstitlaa(get, {
+      today: '2026-12-08',
+      now: () => clock,
+    });
+    expect(result).toMatchObject({
+      complete: true,
+      closedObservedDays: new Map([['fixture-7', day]]),
+    });
+  },
+);

@@ -1,4 +1,4 @@
-import { addDays, fromUmmAlQura, parseGregorian } from './dates';
+import { addDays, fromUmmAlQura, parseGregorian, riyadhDay } from './dates';
 import {
   incomplete,
   PortalFailure,
@@ -57,7 +57,12 @@ async function json(get: PortalGet, url: URL): Promise<unknown> {
   return JSON.parse(result.text) as unknown;
 }
 
-async function getProjects(get: PortalGet, lang: 'ar' | 'en', closed: boolean) {
+async function getProjects(
+  get: PortalGet,
+  lang: 'ar' | 'en',
+  closed: boolean,
+  onPage?: (ids: string[]) => void,
+) {
   const rows = new Map<string, Record<string, unknown>>();
   const maxPages = closed ? 2 : 10;
   let total: number | undefined;
@@ -89,13 +94,16 @@ async function getProjects(get: PortalGet, lang: 'ar' | 'en', closed: boolean) {
       payload.projects.length !== Math.min(pageSize, total - rows.size)
     )
       throw new PortalFailure('partial');
+    const pageIds = [];
     for (const value of payload.projects as unknown[]) {
       const entry = record(value);
       const id = text(entry.IdUnique);
       if (id !== id.trim() || id.length > 200 || rows.has(id))
         throw new PortalFailure('partial');
       rows.set(id, entry);
+      pageIds.push(id);
     }
+    onPage?.(pageIds);
     if (rows.size === total) break;
   }
   return rows;
@@ -193,7 +201,11 @@ function observation(
 
 export async function readIstitlaa(
   get: PortalGet,
-  { today }: { today: Day },
+  {
+    today,
+    trackedActive,
+    now = () => new Date(),
+  }: { today: Day; trackedActive?: ReadonlySet<string>; now?: () => Date },
 ): Promise<SnapshotResult> {
   const warnings = new Set<SourceWarning>();
   try {
@@ -202,7 +214,11 @@ export async function readIstitlaa(
     const activeEn = await getProjects(get, 'en', false);
     if ([...activeEn.keys()].some((id) => !activeAr.has(id)))
       throw new PortalFailure('partial');
-    const closedAr = await getProjects(get, 'ar', true);
+    const closedObservedDays = new Map<string, Day>();
+    const closedAr = await getProjects(get, 'ar', true, (ids) => {
+      const day = riyadhDay(now());
+      for (const id of ids) closedObservedDays.set(id, day);
+    });
     const closedEn = await getProjects(get, 'en', true);
     if ([...closedAr.keys(), ...closedEn.keys()].some((id) => activeAr.has(id)))
       throw new PortalFailure('partial');
@@ -213,14 +229,23 @@ export async function readIstitlaa(
         observation(id, ar, activeEn.get(id), false, taxonomy),
       ),
       ...[...closedAr]
+        .filter(([id, ar]) => {
+          const closing = joinedDay(text(ar.EndDate), null);
+          return closing >= cutoff || trackedActive?.has(id);
+        })
         .map(([id, ar]) =>
           observation(id, ar, closedEn.get(id), true, taxonomy),
-        )
-        .filter((item) => item.closing >= cutoff),
+        ),
     ];
     if (items.some((item) => item.taxonomyId === null))
       warnings.add('unknown_taxonomy');
-    return { complete: true, items, coverage: {}, warnings: [...warnings] };
+    return {
+      complete: true,
+      items,
+      coverage: {},
+      warnings: [...warnings],
+      closedObservedDays,
+    };
   } catch (error) {
     if (error instanceof PortalFailure && error.code === 'invalid_date')
       warnings.add('invalid_date');

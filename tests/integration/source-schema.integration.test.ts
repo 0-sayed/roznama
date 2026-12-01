@@ -98,8 +98,17 @@ it('preserves run and revision history after an event is withdrawn', async () =>
   };
   await db.insert(sourceRuns).values({ id: runId, ...run });
   await expect(
+    db
+      .insert(sourceRuns)
+      .values({ id: randomUUID(), ...run, outcome: 'incomplete' }),
+  ).rejects.toMatchObject({
+    cause: { code: '23505', constraint: 'source_runs_attempt_key' },
+  });
+  await expect(
     db.insert(sourceRuns).values({ id: randomUUID(), ...run, attempt: 2 }),
-  ).rejects.toThrow();
+  ).rejects.toMatchObject({
+    cause: { code: '23505', constraint: 'source_runs_success_key' },
+  });
   await db.insert(events).values({
     id: eventId,
     sourceItemId: itemId,

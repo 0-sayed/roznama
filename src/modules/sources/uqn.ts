@@ -31,7 +31,7 @@ const rssFields = new Set(['guid', 'link', 'title', 'pubDate', 'category']);
 const tabs = ['قادمة', 'نافذة'] as const;
 const detailParserVersion = 1;
 const effectStart =
-  /^(?:يعمل بهذا (?:القرار|النظام|المرسوم)|يعمل بهذه (?:اللائحة|القواعد)|يدخل (?:هذا القرار|هذا النظام|هذا المرسوم) حيز النفاذ|تدخل هذه اللائحة حيز النفاذ)\s+/u;
+  /^(?:(?:يعمل|يبدأ العمل) بهذا (?:القرار|النظام|المرسوم)|(?:يعمل|يبدأ العمل) بهذه (?:اللائحة|القواعد)|يدخل (?:هذا القرار|هذا النظام|هذا المرسوم) حيز النفاذ|تدخل هذه اللائحة حيز النفاذ)\s+/u;
 const publicationEnd = /^(?:من )?تاريخ نشر(?:ه|ها)(?: في الجريدة الرسمية)?$/u;
 
 interface RssRow {
@@ -52,6 +52,7 @@ interface WidgetRow {
 interface UqnReadContext {
   rssIds?: string[];
   widgetCount?: number;
+  auditCursor?: string;
   retained?: ReadonlyMap<string, UqnObservation>;
   auditIds?: readonly string[];
 }
@@ -141,7 +142,8 @@ function clauseDay(publication: Day, clause: string): Day | null {
     .replace(/[.。]$/u, '');
   const body = normalized.replace(effectStart, '');
   if (body === normalized) return null;
-  if (publicationEnd.test(body)) return publication;
+  if (publicationEnd.test(body.replace(/^اعتبارا من /u, 'من ')))
+    return publication;
   const exact =
     /^(?:اعتبارا من|من)\s+(\d{2}\/\d{2}\/\d{4}|\d{4}-\d{2}-\d{2})\s*(هـ|ه|م)?$/u.exec(
       body,
@@ -204,8 +206,9 @@ async function reconcileListing(
   const categories = [
     ...new Set(rss.flatMap((row) => (row.category ? [row.category] : []))),
   ];
-  let found = false;
+  if (!categories.length) throw new PortalFailure('partial');
   for (const category of categories.slice(0, 2)) {
+    let found = false;
     let url = new URL('/decisions/' + category, origin);
     for (let page = 1; ; page += 1) {
       const $ = load(await textOf(get, url));
@@ -223,7 +226,7 @@ async function reconcileListing(
         }
         if (!candidates.has(id)) candidates.set(id, null);
       }
-      if (found) return;
+      if (found) break;
       const next = $('a[rel="next"]').first().attr('href');
       if (!next) break;
       const target = new URL(next, url);
@@ -237,8 +240,8 @@ async function reconcileListing(
       }
       url = target;
     }
+    if (!found) throw new PortalFailure('partial');
   }
-  throw new PortalFailure('partial');
 }
 
 function widgetDay(value: string | null) {
@@ -571,8 +574,12 @@ export async function readUqn(
       items.push(
         await detail(get, id, row, widgets.get(id), context.retained?.get(id)),
       );
+    let auditCursor = context.auditCursor;
     for (const id of context.auditIds?.slice(0, 2) ?? []) {
-      if (candidates.has(id)) continue;
+      if (candidates.has(id)) {
+        auditCursor = id;
+        continue;
+      }
       try {
         items.push(
           await detail(
@@ -584,10 +591,11 @@ export async function readUqn(
           ),
         );
       } catch (error) {
-        if (error instanceof PortalFailure && error.code === 'request_limit')
-          break;
-        throw error;
+        if (!(error instanceof PortalFailure)) throw error;
+        if (error.code === 'request_limit') break;
+        if (error.status !== 404 && error.status !== 410) throw error;
       }
+      auditCursor = id;
     }
     for (const item of items) {
       if (!item.taxonomyId) warnings.add('unknown_taxonomy');
@@ -597,7 +605,11 @@ export async function readUqn(
       complete: true,
       items,
       warnings: [...warnings],
-      coverage: { rssIds: rss.map(({ id }) => id), widgetCount: widgets.size },
+      coverage: {
+        rssIds: rss.map(({ id }) => id),
+        widgetCount: widgets.size,
+        ...(auditCursor ? { auditCursor } : {}),
+      },
     };
   } catch (error) {
     return incomplete(error, [...warnings]);

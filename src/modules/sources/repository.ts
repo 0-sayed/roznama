@@ -3,12 +3,13 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import type { PoolClient } from 'pg';
 import type { getDb } from '../../server/db/client';
 import {
+  events,
   sourceFetchRequests,
   sourceItems,
   sourceRuns,
   sources,
 } from '../../server/db/schema';
-import type { RunMode, SourceId } from './types';
+import type { RunMode, SourceId, SourceCoverage } from './types';
 
 export type StartedSourceRun = typeof sourceRuns.$inferSelect;
 
@@ -20,6 +21,16 @@ const activeRequest = (source: SourceId) =>
   and(
     eq(sourceFetchRequests.sourceId, source),
     inArray(sourceFetchRequests.state, ['pending', 'claimed']),
+  );
+
+export const successfulSourceSlot = (
+  source: SourceId | typeof sources.id,
+  slot: Date,
+) =>
+  and(
+    eq(sourceRuns.sourceId, source),
+    eq(sourceRuns.scheduledSlot, slot),
+    eq(sourceRuns.outcome, 'succeeded'),
   );
 
 export async function beginSourceRun(
@@ -77,13 +88,7 @@ export async function beginSourceRun(
         ? await tx
             .select({ id: sourceRuns.id })
             .from(sourceRuns)
-            .where(
-              and(
-                eq(sourceRuns.sourceId, sourceId),
-                eq(sourceRuns.scheduledSlot, slot),
-                eq(sourceRuns.outcome, 'succeeded'),
-              ),
-            )
+            .where(successfulSourceSlot(sourceId, slot))
         : [];
     if (covered && !request) return { status: 'completed' } as const;
     const trigger = request
@@ -137,18 +142,45 @@ export async function beginSourceRun(
   });
 }
 
-export async function readUqnHistory(client: PoolClient) {
+export async function readUqnHistory(
+  client: PoolClient,
+  coverage: SourceCoverage,
+) {
   const rows = await sourceClientDb(client)
     .select()
     .from(sourceItems)
     .where(eq(sourceItems.sourceId, 'uqn'))
-    .orderBy(asc(sourceItems.lastObservedAt), asc(sourceItems.externalId));
-  return rows.flatMap(
+    .orderBy(asc(sourceItems.externalId));
+  const history = rows.flatMap(
     ({ evidence, entity, externalId, officialUrl, taxonomyId, title }) =>
       evidence.source === 'uqn'
         ? [{ ...evidence, externalId, officialUrl, taxonomyId, title, entity }]
         : [],
   );
+  const firstAudit =
+    history.findIndex(({ externalId }) => externalId === coverage.auditCursor) +
+    1;
+  const audit = history.slice(firstAudit, firstAudit + 2);
+  audit.push(...history.slice(0, Math.min(firstAudit, 2 - audit.length)));
+  return {
+    retained: new Map(history.map((item) => [item.externalId, item])),
+    auditIds: audit.map(({ externalId }) => externalId),
+  };
+}
+
+export async function readTrackedConsultations(client: PoolClient) {
+  const rows = await sourceClientDb(client)
+    .select({ externalId: sourceItems.externalId })
+    .from(sourceItems)
+    .innerJoin(events, eq(events.sourceItemId, sourceItems.id))
+    .where(
+      and(
+        eq(sourceItems.sourceId, 'istitlaa'),
+        eq(events.type, 'consultation_close'),
+        eq(events.schedulable, true),
+      ),
+    );
+  return new Set(rows.map(({ externalId }) => externalId));
 }
 
 export async function enqueueSourceFetch(

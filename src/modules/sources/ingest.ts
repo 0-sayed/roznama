@@ -8,10 +8,10 @@ import {
   sourceRuns,
   sources,
 } from '../../server/db/schema';
-import { riyadhDay } from './dates';
 import { sourceClientDb, type StartedSourceRun } from './repository';
 import type {
   CompleteSnapshot,
+  Day,
   EventType,
   IncompleteSnapshot,
   SourceChangeKind,
@@ -106,6 +106,7 @@ async function commitItem(
   run: StartedSourceRun,
   item: SourceObservation,
   finishedAt: Date,
+  closedObservedDay?: Day,
 ) {
   if (item.source !== run.sourceId)
     throw new Error('Source snapshot identity mismatch');
@@ -203,7 +204,7 @@ async function commitItem(
     if (type === 'consultation_close' && eligibilityChanged) {
       const kind = next.schedulable
         ? 'reopened'
-        : riyadhDay(finishedAt) < old.eventDate
+        : closedObservedDay && closedObservedDay < old.eventDate
           ? 'closed_early'
           : 'closed';
       fact(type, version, {
@@ -259,7 +260,13 @@ export async function commitCompleteSnapshot(
       if (ids.has(item.externalId))
         throw new Error('Duplicate source item in snapshot');
       ids.add(item.externalId);
-      const delta = await commitItem(tx, current, item, finishedAt);
+      const delta = await commitItem(
+        tx,
+        current,
+        item,
+        finishedAt,
+        snapshot.closedObservedDays?.get(item.externalId),
+      );
       counts.events += delta.events;
       counts.changes += delta.changes;
     }

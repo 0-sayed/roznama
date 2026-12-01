@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
 import type { Logger } from 'pino';
 import { getPool, type getDb } from '../../server/db/client';
@@ -8,7 +8,10 @@ import { commitCompleteSnapshot, finishIncompleteRun } from './ingest';
 import { readIstitlaa } from './istitlaa';
 import {
   beginSourceRun,
+  readTrackedConsultations,
   readUqnHistory,
+  sourceClientDb,
+  successfulSourceSlot,
   type StartedSourceRun,
 } from './repository';
 import { readUqn } from './uqn';
@@ -56,16 +59,17 @@ async function lockedFetch(
     if (selection.status !== 'started') return selection.status;
     run = selection.run;
     const transport = getForSource(source, signal);
-    const history = source === 'uqn' ? await readUqnHistory(client) : [];
     const result =
       source === 'uqn'
         ? await readUqn(transport, {
-            rssIds: selection.coverage.rssIds,
-            widgetCount: selection.coverage.widgetCount,
-            retained: new Map(history.map((item) => [item.externalId, item])),
-            auditIds: history.slice(0, 2).map((item) => item.externalId),
+            ...selection.coverage,
+            ...(await readUqnHistory(client, selection.coverage)),
           })
-        : await readIstitlaa(transport, { today: riyadhDay(run.startedAt) });
+        : await readIstitlaa(transport, {
+            today: riyadhDay(run.startedAt),
+            now,
+            trackedActive: await readTrackedConsultations(client),
+          });
     signal.throwIfAborted();
     const finishedAt = now();
     for (const warning of result.warnings) {
@@ -75,11 +79,10 @@ async function lockedFetch(
       );
     }
     if (!result.complete) {
-      if (
-        !result.retryAt &&
-        (result.reason === 'timeout' || result.reason === 'upstream_error')
-      ) {
-        result.retryAt = slotsAt(finishedAt).next;
+      if (result.reason === 'timeout' || result.reason === 'upstream_error') {
+        const nextSlot = slotsAt(finishedAt).next;
+        if (!result.retryAt || result.retryAt < nextSlot)
+          result.retryAt = nextSlot;
       }
       await finishIncompleteRun(client, run, result, finishedAt);
       log.warn(
@@ -149,7 +152,16 @@ async function runSource(
       params,
     );
     locked = response.rows[0]?.locked === true;
-    if (!locked) return 'locked';
+    if (!locked) {
+      if (options.mode === 'normal') {
+        const [covered] = await sourceClientDb(client)
+          .select({ id: sourceRuns.id })
+          .from(sourceRuns)
+          .where(successfulSourceSlot(source, slot));
+        if (covered) return 'completed';
+      }
+      return 'locked';
+    }
     return await lockedFetch(client, source, slot, controller.signal, options);
   } catch {
     discard = true;
@@ -196,8 +208,7 @@ export async function runSourceFetches(options: FetchOptions) {
   return {
     sources: results,
     ok: Object.values(results).every(
-      (state) =>
-        state === 'succeeded' || state === 'completed' || state === 'locked',
+      (state) => state === 'succeeded' || state === 'completed',
     ),
   };
 }
@@ -207,43 +218,41 @@ export async function readSourceHealth(
   now: Date,
 ) {
   const { last: settledSlot } = slotsAt(new Date(now.getTime() - grace));
-  const rows = await db.select().from(sources);
-  return Promise.all(
-    rows.map(async (row) => {
-      const [lastRun] = await db
-        .select()
-        .from(sourceRuns)
-        .where(eq(sourceRuns.sourceId, row.id))
-        .orderBy(desc(sourceRuns.startedAt), desc(sourceRuns.attempt))
-        .limit(1);
-      const [slot] = await db
-        .select({ finishedAt: sourceRuns.finishedAt })
-        .from(sourceRuns)
-        .where(
-          and(
-            eq(sourceRuns.sourceId, row.id),
-            eq(sourceRuns.scheduledSlot, settledSlot),
-            eq(sourceRuns.outcome, 'succeeded'),
-          ),
-        );
-      const finish = slot?.finishedAt?.getTime();
-      const schedule =
-        finish == null
-          ? 'missed'
-          : finish > settledSlot.getTime() + grace
-            ? 'late'
-            : 'on_time';
-      return {
-        source: row.id,
-        schedule,
-        scheduledSlot: settledSlot,
-        lastRun: lastRun ?? null,
-        lastSuccessAt: row.lastSuccessAt,
-        blockedUntil: row.blockedUntil,
-        stale:
-          !row.lastSuccessAt ||
-          now.getTime() - row.lastSuccessAt.getTime() > 18 * hour,
-      };
-    }),
-  );
+  const lastRun = db
+    .select()
+    .from(sourceRuns)
+    .where(eq(sourceRuns.sourceId, sources.id))
+    .orderBy(desc(sourceRuns.startedAt), desc(sourceRuns.attempt))
+    .limit(1)
+    .as('last_run');
+  const slot = db
+    .select({ finishedAt: sourceRuns.finishedAt })
+    .from(sourceRuns)
+    .where(successfulSourceSlot(sources.id, settledSlot))
+    .as('covered_slot');
+  const rows = await db
+    .select()
+    .from(sources)
+    .leftJoinLateral(lastRun, sql`true`)
+    .leftJoinLateral(slot, sql`true`);
+  return rows.map(({ sources: row, last_run: lastRun, covered_slot: slot }) => {
+    const finish = slot?.finishedAt?.getTime();
+    const schedule =
+      finish == null
+        ? 'missed'
+        : finish > settledSlot.getTime() + grace
+          ? 'late'
+          : 'on_time';
+    return {
+      source: row.id,
+      schedule,
+      scheduledSlot: settledSlot,
+      lastRun: lastRun ?? null,
+      lastSuccessAt: row.lastSuccessAt,
+      blockedUntil: row.blockedUntil,
+      stale:
+        !row.lastSuccessAt ||
+        now.getTime() - row.lastSuccessAt.getTime() > 18 * hour,
+    };
+  });
 }

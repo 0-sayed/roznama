@@ -35,6 +35,7 @@ export type SourceWarning =
 export interface SourceCoverage {
   rssIds?: string[];
   widgetCount?: number;
+  auditCursor?: string;
 }
 
 export interface EffectEvidence {
@@ -116,6 +117,7 @@ export interface CompleteSnapshot {
   items: SourceObservation[];
   warnings: SourceWarning[];
   coverage: SourceCoverage;
+  closedObservedDays?: ReadonlyMap<string, Day>;
 }
 
 export interface IncompleteSnapshot {

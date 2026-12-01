@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { createPortalGet } from '../../../src/modules/sources/http';
 import { corroborateEffect, readUqn } from '../../../src/modules/sources/uqn';
 import type { PortalGet } from '../../../src/modules/sources/types';
 
@@ -121,6 +122,81 @@ it('starts with RSS, reconciles a listing and traverses both widget tabs', async
   expect(JSON.stringify(result)).not.toContain('DO NOT RETAIN');
 });
 
+it.each([true, false])(
+  'reconciles both category listings before completing: second overlap %s',
+  async (overlap) => {
+    const rss = fixture('rss.xml');
+    const first = /<item>[\s\S]*?<\/item>/.exec(rss)?.[0];
+    if (!first) throw Error('Missing RSS fixture item');
+    const second = first
+      .replaceAll('4002491', '4002494')
+      .replace('لوائح وأنظمة', 'مراسيم ملكية');
+    const fallback = portal({
+      rss: rss.replace('</channel>', second + '</channel>'),
+    });
+    const get = vi.fn<PortalGet>(async (url, validators) =>
+      url.pathname === '/decisions/royal-decrees'
+        ? {
+            status: 200,
+            text:
+              '<main><a href="/decisions-and-regulations/4002493">Gap</a>' +
+              (overlap
+                ? '<a href="/decisions-and-regulations/4002401">Prior</a>'
+                : '') +
+              '</main>',
+            validators: {},
+          }
+        : fallback(url, validators),
+    );
+    const result = await readUqn(get, { rssIds: ['4002400', '4002401'] });
+    expect(result).toMatchObject(
+      overlap
+        ? {
+            complete: true,
+            items: expect.arrayContaining([
+              expect.objectContaining({ externalId: '4002493' }),
+            ]),
+          }
+        : { complete: false, reason: 'partial' },
+    );
+  },
+);
+
+it.each([404, 410])(
+  'skips a %s only on an optional retained detail and advances the audit cursor',
+  async (status) => {
+    const fallback = portal();
+    const missing = createPortalGet('uqn', {
+      userAgent: 'Roznama test (fixture@example.test)',
+      fetch: vi.fn().mockResolvedValue(new Response(null, { status })),
+      sleep: () => Promise.resolve(),
+    });
+    const get = vi.fn<PortalGet>((url, validators) =>
+      url.pathname.endsWith('/4002490')
+        ? missing(url, validators)
+        : fallback(url, validators),
+    );
+    const result = await readUqn(get, { auditIds: ['4002490', '4002492'] });
+    expect(result).toMatchObject({
+      complete: true,
+      items: [{ externalId: '4002491' }, { externalId: '4002492' }],
+      coverage: { auditCursor: '4002492' },
+    });
+    const mandatoryFallback = portal({
+      rss: fixture('rss.xml').replaceAll('4002491', '4002490'),
+    });
+    await expect(
+      readUqn(
+        (url, validators) =>
+          url.pathname.endsWith('/4002490')
+            ? missing(url, validators)
+            : mandatoryFallback(url, validators),
+        {},
+      ),
+    ).resolves.toMatchObject({ complete: false, reason: 'http_error' });
+  },
+);
+
 it('keeps PDF-only publication without opening the attachment', async () => {
   const get = portal({ detail: 'detail-pdf-only.html' });
   const result = await readUqn(get, {});
@@ -203,6 +279,24 @@ it.each([
     '27-11-2026 00:00',
     '2026-11-27',
     null,
+  ],
+  [
+    'يعمل بهذا القرار اعتباراً من تاريخ نشره في الجريدة الرسمية.',
+    '27-11-2026 00:00',
+    '2026-11-27',
+    null,
+  ],
+  [
+    'يبدأ العمل بهذا القرار من تاريخ نشره.',
+    '27-11-2026 00:00',
+    '2026-11-27',
+    null,
+  ],
+  [
+    'يبدأ العمل بهذا القرار تدريجياً من تاريخ نشره.',
+    '27-11-2026 00:00',
+    null,
+    'ambiguous',
   ],
   [
     'يعمل بهذا القرار اعتباراً من 26/05/2027م.',
