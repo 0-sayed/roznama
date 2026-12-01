@@ -102,6 +102,75 @@ async function submitCode(page: Page, origin: string, address: string) {
   expect(page.url()).not.toContain(address);
 }
 
+test('reauthentication keeps the staged setup intent', async ({ page }) => {
+  await openSetup(page);
+  await page.goto('/onboarding/complete?via=email');
+  await expect(page).toHaveURL(/\/sign-in\?intent=setup$/);
+});
+
+test('a reload resets the code step to email entry without sending another code', async ({
+  page,
+}) => {
+  const address = randomUUID() + '@example.test';
+  await page.goto('/sign-in');
+  await issue(page, address);
+  let resendCount = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.endsWith('/request-code'))
+      resendCount++;
+  });
+  await page.reload();
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(
+    page.getByRole('textbox', { name: copy.signin.email }),
+  ).toBeVisible();
+  expect(resendCount).toBe(0);
+});
+
+test('cannot change the destination while a code verification is pending', async ({
+  page,
+}) => {
+  const address = randomUUID() + '@example.test';
+  await page.goto('/sign-in');
+  await issue(page, address);
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route('**/api/onboarding/auth/verify-code', async (route) => {
+    await pending;
+    await route.fulfill({ status: 400, json: { success: false } });
+  });
+  await page.getByRole('textbox', { name: copy.signin.code }).fill('000000');
+  const change = page.getByRole('button', { name: copy.signin.changeEmail });
+  try {
+    await page.getByRole('button', { name: copy.signin.submitCode }).click();
+    await expect(change).toBeDisabled({ timeout: 1500 });
+  } finally {
+    release();
+  }
+  await expect(change).toBeEnabled();
+});
+
+test('blocked tab storage preserves choices and does not mask a successful save', async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error('Missing browser origin');
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'sessionStorage', {
+      get() {
+        throw new DOMException('Storage blocked', 'SecurityError');
+      },
+    });
+  });
+  const address = randomUUID() + '@example.test';
+  await openSetup(page);
+  await issue(page, address);
+  await submitCode(page, baseURL, address);
+  await expect(page.getByText(copy.otpToast)).toBeVisible();
+});
+
 test('Google callback saves a draft and OTP on a fresh browser loads it', async ({
   page,
   context,

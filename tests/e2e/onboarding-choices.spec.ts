@@ -120,6 +120,7 @@ test('builds anonymous choices and opens every approved help sheet', async ({
   });
   await allUq.click();
   await expect(allUq).toHaveAttribute('aria-pressed', 'true');
+  await expect(gazette.locator('button[aria-pressed=true]')).toHaveCount(1);
   await gazette
     .getByRole('button', { name: 'لوائح وأنظمة', exact: true })
     .click();

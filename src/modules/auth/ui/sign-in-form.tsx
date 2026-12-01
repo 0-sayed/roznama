@@ -41,6 +41,14 @@ export function SignInForm({
   const codeInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    if (!sentTo) {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('step') === 'code') {
+        url.searchParams.delete('step');
+        window.history.replaceState(null, '', url);
+        emailInput.current?.focus();
+      }
+    }
     function onPop() {
       const query = new URLSearchParams(window.location.search);
       setStep(query.get('step') === 'code' && sentTo ? 'code' : 'choose');
@@ -102,6 +110,7 @@ export function SignInForm({
 
   async function verify(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setError('');
     if (!/^\d{6}$/.test(otp)) {
       setError(labels.codeError);
@@ -120,7 +129,6 @@ export function SignInForm({
     } catch {
       setError(codeFailure);
       codeInput.current?.focus();
-    } finally {
       setBusy(false);
     }
   }
@@ -227,6 +235,7 @@ export function SignInForm({
           <button
             type="button"
             className="onboarding-link onboarding-change-email"
+            disabled={busy}
             onClick={() => {
               window.history.back();
             }}

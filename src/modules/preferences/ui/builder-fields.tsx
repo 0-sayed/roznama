@@ -67,7 +67,7 @@ function SourceFields<Id extends string | number>({
               <button
                 type="button"
                 className="onboarding-option"
-                aria-pressed={value.mode === 'all' || ids.includes(option)}
+                aria-pressed={ids.includes(option)}
                 onClick={() => {
                   onChange(toggleChoice(value, option));
                 }}

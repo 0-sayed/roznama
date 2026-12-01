@@ -8,6 +8,7 @@ import {
 } from '../choices';
 
 const key = 'roznama:onboarding:1';
+let tabDraft: string | null | undefined;
 
 function subscribe(listener: () => void) {
   window.addEventListener(key, listener);
@@ -17,16 +18,31 @@ function subscribe(listener: () => void) {
 }
 
 function read() {
-  return window.sessionStorage.getItem(key);
+  if (tabDraft !== undefined) return tabDraft;
+  try {
+    return window.sessionStorage.getItem(key);
+  } catch {
+    return null;
+  }
 }
 
 export function writeDraftState(choices: Choices) {
-  window.sessionStorage.setItem(key, JSON.stringify(choices));
+  tabDraft = JSON.stringify(choices);
+  try {
+    window.sessionStorage.setItem(key, tabDraft);
+  } catch {
+    // Keep the current choices in this tab when the browser blocks storage.
+  }
   window.dispatchEvent(new Event(key));
 }
 
 export function clearDraftState() {
-  window.sessionStorage.removeItem(key);
+  tabDraft = null;
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // The account save succeeded even when the browser blocks storage.
+  }
   window.dispatchEvent(new Event(key));
 }
 
