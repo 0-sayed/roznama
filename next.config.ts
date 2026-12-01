@@ -1,9 +1,18 @@
-import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
+import {
+  PHASE_DEVELOPMENT_SERVER,
+  PHASE_PRODUCTION_BUILD,
+} from 'next/constants';
 import type { NextConfig } from 'next';
 
 export default function configureNext(phase: string): NextConfig {
   return {
     distDir: phase === PHASE_DEVELOPMENT_SERVER ? '.next-dev' : '.next',
+    typescript: {
+      tsconfigPath:
+        phase === PHASE_PRODUCTION_BUILD
+          ? 'tsconfig.build.json'
+          : 'tsconfig.json',
+    },
     output: 'standalone',
     poweredByHeader: false,
     serverExternalPackages: ['pino', 'pg'],

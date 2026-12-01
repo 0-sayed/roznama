@@ -19,10 +19,16 @@ test('reaches sign-in from home using only the keyboard', async ({ page }) => {
     page,
     page.getByRole('link', { name: copy.home.start }),
   );
+  await expect(
+    page.getByRole('heading', { name: copy.builder.title }),
+  ).toBeVisible();
   await activateWithKeyboard(
     page,
     page.getByRole('button', { name: copy.builder.next }),
   );
+  await expect(
+    page.getByRole('heading', { name: copy.reminders.title }),
+  ).toBeVisible();
   await activateWithKeyboard(
     page,
     page.getByRole('button', { name: copy.reminders.next }),
