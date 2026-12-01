@@ -77,10 +77,22 @@ jobs:
           printf 'TEST_DATABASE_URL=postgresql://127.0.0.1:%s/roznama_test\n' "$CI_POSTGRES_PORT" >> "$GITHUB_ENV"
       - run: pnpm test:integration
       - run: pnpm build:app
-      - run: pnpm exec playwright install-deps chromium webkit
-      - run: pnpm exec playwright install --only-shell chromium
-      - run: pnpm exec playwright install webkit
-      - run: pnpm test:e2e
+      - name: Run browser tests with preinstalled Playwright dependencies
+        run: |
+          pnpm_cli="$(realpath "$(command -v pnpm)")"
+          pnpm_dir="$(dirname "$(dirname "$pnpm_cli")")"
+          test "$(node -p "require('@playwright/test/package.json').version")" = '1.65.1'
+          # The fixture guard requires a loopback connection to the test database.
+          docker run --rm --network host --ipc host \
+            --volume "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            --volume "$(command -v node):/usr/local/bin/node:ro" \
+            --volume "$pnpm_dir:/opt/pnpm:ro" \
+            --workdir "$GITHUB_WORKSPACE" \
+            --env CI --env APP_PORT --env APP_ORIGIN --env BETTER_AUTH_URL \
+            --env PGUSER --env PGPASSWORD --env DATABASE_URL --env TEST_DATABASE_URL \
+            mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 \
+            env -u GOOGLE_CLIENT_ID -u GOOGLE_CLIENT_SECRET bash scripts/test-source-offline.sh -- \
+            node /opt/pnpm/bin/pnpm.cjs test:e2e
 
   security-audit:
     name: Security Audit
