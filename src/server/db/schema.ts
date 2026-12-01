@@ -128,7 +128,7 @@ export const onboardingDrafts = pgTable(
 export const otpRequestLimits = pgTable(
   'otp_request_limits',
   {
-    kind: text('kind', { enum: ['email', 'ip'] }).notNull(),
+    kind: text('kind', { enum: ['email', 'ip', 'draft-ip'] }).notNull(),
     key: text('key').notNull(),
     windowStart: time('window_start').notNull(),
     count: integer('count').notNull(),

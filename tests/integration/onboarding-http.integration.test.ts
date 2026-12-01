@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { ok } from 'node:assert/strict';
 import { z } from 'zod';
 import { requireAdmin } from '../../src/modules/auth/guards';
@@ -62,7 +62,12 @@ afterAll(async () => {
 
 function request(
   body: unknown,
-  options: { path?: string; origin?: string; cookie?: string } = {},
+  options: {
+    path?: string;
+    origin?: string;
+    cookie?: string;
+    ip?: string;
+  } = {},
 ) {
   return new Request(
     origin + (options.path ?? '/api/onboarding/auth/request-code'),
@@ -71,6 +76,7 @@ function request(
       headers: {
         'content-type': 'application/json',
         origin: options.origin ?? origin,
+        ...(options.ip ? { 'x-roznama-client-ip': options.ip } : {}),
         ...(options.cookie ? { cookie: options.cookie } : {}),
       },
       body: JSON.stringify(body),
@@ -84,6 +90,51 @@ function cookies(response: Response) {
     .map((value) => value.split(';')[0])
     .join('; ');
 }
+
+it('bounds anonymous staging by IP even when neither auth provider is enabled', async () => {
+  const anonymous = createOnboardingHttp({
+    db,
+    origin,
+    googleEnabled: false,
+    emailEnabled: false,
+    localIp: false,
+  });
+  const ip =
+    'fd00:' +
+    randomBytes(14)
+      .toString('hex')
+      .replace(/(.{4})(?=.)/g, '$1:');
+  const stage = (client: string) =>
+    anonymous.stage(
+      request(
+        { choices: defaultChoices() },
+        { path: '/api/onboarding/draft', ip: client },
+      ),
+    );
+  const responses = await Promise.all(
+    Array.from({ length: 16 }, () => stage(ip)),
+  );
+  try {
+    expect(responses.filter((response) => response.ok)).toHaveLength(15);
+    const blocked = responses.find((response) => response.status === 429);
+    ok(blocked);
+    expect(await blocked.json()).toEqual({ error: 'auth_failed' });
+    expect(cookies(blocked)).toBe('');
+    const independent = await stage(ip.replace(/^fd00/, 'fd01'));
+    responses.push(independent);
+    expect(independent.ok).toBe(true);
+  } finally {
+    const hashes = responses.flatMap((response) => {
+      const token = /(?:^|; )roznama-draft=([^;]+)/.exec(
+        cookies(response),
+      )?.[1];
+      return token ? [createHash('sha256').update(token).digest('hex')] : [];
+    });
+    await db
+      .delete(onboardingDrafts)
+      .where(inArray(onboardingDrafts.tokenHash, hashes));
+  }
+});
 
 it('rejects cross-origin writes, client return targets, raw routes, forgeable owners, and disabled providers', async () => {
   expect(

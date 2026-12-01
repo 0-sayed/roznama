@@ -120,7 +120,7 @@ export function createOnboardingHttp({
   localIp?: boolean;
 }) {
   const drafts = createOnboardingDrafts(db);
-  const limiter = secret && createOtpRateLimiter(db, secret);
+  const limiter = createOtpRateLimiter(db, secret);
   const googleReturn = origin + '/onboarding/complete?via=google';
   const googleError = origin + '/sign-in?status=error';
 
@@ -157,7 +157,7 @@ export function createOnboardingHttp({
   async function sendCode(request: Request, input: unknown) {
     const parsed = codeRequest.safeParse(input);
     if (!parsed.success) return json(badInput, 400);
-    if (!auth || !emailEnabled || !limiter) return json(providerOff, 503);
+    if (!auth || !emailEnabled || !secret) return json(providerOff, 503);
     const ip = clientIp(request.headers, localIp);
     if (ip && (await limiter.reserveOtpSend(parsed.data.email, ip))) {
       await auth.api.sendVerificationOTP({
@@ -238,6 +238,10 @@ export function createOnboardingHttp({
       if (!assertSameOrigin(request, origin)) return json(authFailed, 403);
       const parsed = stageInput.safeParse(await body(request));
       if (!parsed.success) return json(badInput, 400);
+      const ip = clientIp(request.headers, localIp);
+      if (!ip || !(await limiter.reserveDraftStage(ip))) {
+        return json(authFailed, 429);
+      }
       const token = await drafts.stageDraft(parsed.data.choices);
       const response = json({ success: true });
       setDraftCookie(response.headers, origin, token, draftLifetimeSeconds);
@@ -275,7 +279,7 @@ export function getOnboardingHttp() {
     db: getDb(env.databaseUrl),
     origin: env.appOrigin,
     auth: getRoznamaAuth(),
-    secret: email?.BETTER_AUTH_SECRET,
+    secret: email?.BETTER_AUTH_SECRET ?? google?.BETTER_AUTH_SECRET,
     googleEnabled: !!google,
     emailEnabled: !!email,
     localIp: process.env.NODE_ENV !== 'production',

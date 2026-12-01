@@ -1,4 +1,4 @@
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
 import { lt, sql } from 'drizzle-orm';
 import type { getDb } from '../../server/db/client';
@@ -28,26 +28,28 @@ export function clientIp(headers: Headers, local: boolean) {
 
 class RateExceeded extends Error {}
 
+interface Bucket {
+  kind: typeof otpRequestLimits.$inferInsert.kind;
+  value: string;
+  max: number;
+}
+
 export function createOtpRateLimiter(
   db: ReturnType<typeof getDb>,
-  secret: string,
+  secret?: string,
   clock = () => new Date(),
 ) {
-  async function reserveOtpSend(email: string, ip: string) {
-    const normalizedEmail = emailAddress.safeParse(email);
-    const normalizedIp = normalizeIp(ip);
-    if (!normalizedEmail.success || !normalizedIp) return false;
+  async function reserve(buckets: readonly Bucket[]) {
     const windowStart = new Date(
       Math.floor(clock().getTime() / windowMs) * windowMs,
     );
-    const buckets = [
-      { kind: 'email', value: normalizedEmail.data, max: 3 },
-      { kind: 'ip', value: normalizedIp, max: 15 },
-    ] as const;
     try {
       await db.transaction(async (tx) => {
         for (const { kind, value, max } of buckets) {
-          const key = createHmac('sha256', secret)
+          const digest = secret
+            ? createHmac('sha256', secret)
+            : createHash('sha256');
+          const key = digest
             .update('roznama:otp-rate:' + kind + ':' + value)
             .digest('hex');
           const result = await tx
@@ -80,5 +82,22 @@ export function createOtpRateLimiter(
       throw error;
     }
   }
-  return { reserveOtpSend };
+  return {
+    reserveOtpSend(email: string, ip: string) {
+      const normalizedEmail = emailAddress.safeParse(email);
+      const normalizedIp = normalizeIp(ip);
+      if (!secret || !normalizedEmail.success || !normalizedIp) {
+        return Promise.resolve(false);
+      }
+      return reserve([
+        { kind: 'email', value: normalizedEmail.data, max: 3 },
+        { kind: 'ip', value: normalizedIp, max: 15 },
+      ]);
+    },
+    reserveDraftStage(ip: string) {
+      const normalizedIp = normalizeIp(ip);
+      if (!normalizedIp) return Promise.resolve(false);
+      return reserve([{ kind: 'draft-ip', value: normalizedIp, max: 15 }]);
+    },
+  };
 }
