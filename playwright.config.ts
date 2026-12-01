@@ -6,7 +6,12 @@ export default defineConfig({
   testDir: './tests/e2e',
   workers: 1,
   reporter: 'line',
-  use: { baseURL, headless: true, trace: 'retain-on-failure' },
+  use: {
+    baseURL,
+    headless: true,
+    trace: 'retain-on-failure',
+    extraHTTPHeaders: { 'x-roznama-client-ip': '192.0.2.40' },
+  },
   projects: [
     {
       name: 'chromium-desktop',
@@ -25,7 +30,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'pnpm start',
+    command: 'node tests/fixtures/onboarding/start-e2e.mjs',
     url: baseURL + '/api/health',
     reuseExistingServer: false,
     timeout: 30000,
