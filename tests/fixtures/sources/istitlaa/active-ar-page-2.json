@@ -1,0 +1,22 @@
+{
+  "projects": [
+    {
+      "IdUnique": "fixture-6",
+      "Id": 6,
+      "Title": "استطلاع 6",
+      "SectorId": 1,
+      "AgencyId": 10,
+      "Agency": {
+        "Title": "جهة تجريبية"
+      },
+      "URL": "/ar/Pages/Project.aspx?id=6",
+      "StartDate": "٢٩/٠٥/١٤٤٨",
+      "EndDate": "30/07/1448",
+      "Status": "Valid",
+      "HasResults": false,
+      "AllowComment": true,
+      "RemainDays": 39
+    }
+  ],
+  "TotalSearchResults": "6"
+}

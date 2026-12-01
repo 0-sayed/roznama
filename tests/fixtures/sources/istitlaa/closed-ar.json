@@ -1,0 +1,22 @@
+{
+  "projects": [
+    {
+      "IdUnique": "fixture-7",
+      "Id": 7,
+      "Title": "استطلاع 7",
+      "SectorId": 1,
+      "AgencyId": 10,
+      "Agency": {
+        "Title": "جهة تجريبية"
+      },
+      "URL": "/ar/Pages/Project.aspx?id=7",
+      "StartDate": "٢٩/٠٥/١٤٤٨",
+      "EndDate": "29/06/1448",
+      "Status": "Closed",
+      "HasResults": false,
+      "AllowComment": false,
+      "RemainDays": 0
+    }
+  ],
+  "TotalSearchResults": "1"
+}

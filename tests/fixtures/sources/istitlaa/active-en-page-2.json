@@ -1,0 +1,22 @@
+{
+  "projects": [
+    {
+      "IdUnique": "fixture-1",
+      "Id": 1,
+      "Title": "Consultation 1",
+      "SectorId": 1,
+      "AgencyId": 10,
+      "Agency": {
+        "Title": "جهة تجريبية"
+      },
+      "URL": "/ar/Pages/Project.aspx?id=1",
+      "StartDate": "09/11/2026",
+      "EndDate": "08/01/2027",
+      "Status": "Valid",
+      "HasResults": false,
+      "AllowComment": true,
+      "RemainDays": 39
+    }
+  ],
+  "TotalSearchResults": "6"
+}

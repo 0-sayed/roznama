@@ -1,0 +1,242 @@
+import { readFileSync } from 'node:fs';
+import { expect, it, vi } from 'vitest';
+import { corroborateEffect, readUqn } from '../../../src/modules/sources/uqn';
+import type { PortalGet } from '../../../src/modules/sources/types';
+
+const fixture = (file: string) =>
+  readFileSync(
+    new URL('../../fixtures/sources/uqn/' + file, import.meta.url),
+    'utf8',
+  );
+const publication = '2026-11-27';
+
+it('flags both widget tabs becoming empty after a nonempty checkpoint', async () => {
+  const empty = fixture('widget-in-force.json');
+  const result = await readUqn(portal({ widget: empty }), { widgetCount: 1 });
+  expect(result).toMatchObject({ complete: false, reason: 'empty' });
+});
+
+it('includes a newly observed row inserted between known RSS identities', async () => {
+  const rss = fixture('rss.xml');
+  const first = /<item>[\s\S]*?<\/item>/.exec(rss)?.[0];
+  if (!first) throw Error('Missing RSS fixture item');
+  const reordered = rss.replace(
+    '</channel>',
+    first.replaceAll('4002491', '4002492') +
+      first.replaceAll('4002491', '4002490') +
+      '</channel>',
+  );
+  const result = await readUqn(portal({ rss: reordered }), {
+    rssIds: ['4002491', '4002490'],
+  });
+  expect(result).toMatchObject({
+    complete: true,
+    items: expect.arrayContaining([
+      expect.objectContaining({ externalId: '4002492' }),
+    ]),
+  });
+});
+
+function portal(
+  options: {
+    detail?: string;
+    rss?: string;
+    widget?: string;
+    missingPage?: boolean;
+  } = {},
+) {
+  return vi.fn<PortalGet>((url) => {
+    const path = url.pathname.toLowerCase();
+    const page = url.searchParams.get('pgno');
+    let body: string;
+    if (path === '/rssfeed/21') body = options.rss ?? fixture('rss.xml');
+    else if (path.startsWith('/decisions-and-regulations/'))
+      body = fixture(options.detail ?? 'detail-4002491.html');
+    else if (path.startsWith('/decisions/'))
+      body = fixture(
+        page === '2' ? 'listing-page-2.html' : 'listing-page-1.html',
+      );
+    else if (path === '/official-access')
+      body = fixture('official-access.html');
+    else if (path === '/api/widget/77/json' && page === '2')
+      body = options.missingPage
+        ? '<html>Oops</html>'
+        : fixture('widget-page-2.json');
+    else if (path === '/api/widget/77/json')
+      body =
+        url.searchParams.get('type') === 'قادمة'
+          ? (options.widget ?? fixture('widget-upcoming.json'))
+          : fixture('widget-in-force.json');
+    else throw Error('Unmapped fixture');
+    return Promise.resolve({
+      status: 200,
+      text: body,
+      validators: { etag: '"detail"' },
+    });
+  });
+}
+
+it('starts with RSS, reconciles a listing and traverses both widget tabs', async () => {
+  const get = portal();
+  const result = await readUqn(get, { rssIds: ['4002400'] });
+  expect(get.mock.calls[0]?.[0].pathname).toBe('/rssFeed/21');
+  expect(
+    get.mock.calls.some(
+      ([url]) =>
+        url.pathname === '/Decisions/rules-and-regulations' &&
+        url.searchParams.get('pgno') === '2',
+    ),
+  ).toBe(true);
+  expect(
+    get.mock.calls
+      .filter(([url]) => url.pathname === '/api/widget/77/json')
+      .map(([url]) => [
+        url.searchParams.get('type'),
+        url.searchParams.get('pgno'),
+      ]),
+  ).toEqual([
+    ['قادمة', '1'],
+    ['قادمة', '2'],
+    ['نافذة', '1'],
+  ]);
+  expect(result).toMatchObject({
+    complete: true,
+    coverage: { rssIds: ['4002491'] },
+    items: [
+      expect.objectContaining({
+        externalId: '4002491',
+        publication,
+        taxonomyId: 'rules-and-regulations',
+        effect: {
+          state: 'verified',
+          date: '2027-05-26',
+          portalDateRaw: '26-05-2027 15:00',
+          clause:
+            '  يعمل بهذا القرار بعد مضي ١٨٠ يوماً من تاريخ نشره في الجريدة الرسمية.  ',
+          reason: null,
+        },
+      }),
+    ],
+  });
+  expect(JSON.stringify(result)).not.toContain('DO NOT RETAIN');
+});
+
+it('keeps PDF-only publication without opening the attachment', async () => {
+  const get = portal({ detail: 'detail-pdf-only.html' });
+  const result = await readUqn(get, {});
+  expect(result).toMatchObject({
+    complete: true,
+    warnings: ['unknown_effect'],
+    items: [
+      { publication, effect: { state: 'unknown', date: null, clause: null } },
+    ],
+  });
+  expect(get.mock.calls.some(([url]) => url.pathname.endsWith('.pdf'))).toBe(
+    false,
+  );
+});
+
+it('uses a matching committed detail projection when the server returns 304', async () => {
+  const first = await readUqn(portal(), {});
+  if (!first.complete || first.items[0]?.source !== 'uqn')
+    throw Error('Missing fixture observation');
+  const fallback = portal();
+  const get = vi.fn<PortalGet>(async (url, validators) =>
+    url.pathname.startsWith('/decisions-and-regulations/')
+      ? { status: 304, text: null, validators: {} }
+      : fallback(url, validators),
+  );
+  expect(
+    await readUqn(get, {
+      retained: new Map([['4002491', first.items[0]]]),
+      auditIds: ['4002491'],
+    }),
+  ).toMatchObject({ complete: true });
+  expect(
+    get.mock.calls.find(([url]) => url.pathname.includes('4002491'))?.[1],
+  ).toEqual({ etag: '"detail"' });
+  expect(await readUqn(get, {})).toMatchObject({
+    complete: false,
+    reason: 'partial',
+  });
+});
+
+it('retains unclassified dates and rejects malformed or empty traversals', async () => {
+  const rss = fixture('rss.xml');
+  const unknown = await readUqn(
+    portal({
+      rss: rss.replace('لوائح وأنظمة', 'غير مصنف'),
+      detail: 'detail-on-publication.html',
+    }),
+    {},
+  );
+  expect(unknown).toMatchObject({
+    complete: true,
+    warnings: expect.arrayContaining(['unknown_taxonomy']),
+    items: [{ taxonomyId: null }],
+  });
+  expect(await readUqn(portal({ missingPage: true }), {})).toMatchObject({
+    complete: false,
+  });
+  expect(
+    await readUqn(portal({ rss: '<rss><channel /></rss>' }), {}),
+  ).toMatchObject({ complete: false, reason: 'empty' });
+  expect(
+    await readUqn(
+      portal({
+        rss: '<!DOCTYPE rss [<!ENTITY x SYSTEM "file:///etc/passwd">]><rss>&x;</rss>',
+      }),
+      {},
+    ),
+  ).toMatchObject({ complete: false });
+  expect(
+    await readUqn(
+      portal({ rss: rss.replace('/4002491</link>', '/4002492</link>') }),
+      {},
+    ),
+  ).toMatchObject({ complete: false });
+});
+
+it.each([
+  [
+    'يعمل بهذا القرار من تاريخ نشره في الجريدة الرسمية.',
+    '27-11-2026 00:00',
+    '2026-11-27',
+    null,
+  ],
+  [
+    'يعمل بهذا القرار اعتباراً من 26/05/2027م.',
+    '26-05-2027 15:00',
+    '2027-05-26',
+    null,
+  ],
+  [
+    'يعمل بهذا القرار اعتباراً من 30/07/1448هـ.',
+    '08-01-2027 00:00',
+    '2027-01-08',
+    null,
+  ],
+  [
+    'يعمل بهذا القرار بعد مضي ١٨٠ يوماً من تاريخ نشره.',
+    '27-05-2027 15:00',
+    null,
+    'disagreement',
+  ],
+  ['يعمل بهذا القرار من تاريخ نشره.', null, null, 'missing'],
+  [
+    'يعمل بهذا القرار على مراحل من تاريخ نشره.',
+    '27-11-2026 00:00',
+    null,
+    'ambiguous',
+  ],
+])(
+  'corroborates clause %s only when it agrees with the portal day',
+  (clause, raw, date, reason) => {
+    expect(corroborateEffect(publication, raw, clause)).toMatchObject({
+      clause,
+      portalDateRaw: raw,
+      date,
+      reason,
+    });
+  },
+);
