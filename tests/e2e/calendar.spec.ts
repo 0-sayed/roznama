@@ -275,6 +275,19 @@ async function expectKeyboardFocus(locator: ReturnType<Page['locator']>) {
   ).not.toBe('none');
 }
 
+async function tabToCalendarControl(
+  page: Page,
+  locator: ReturnType<Page['locator']>,
+) {
+  await expect(locator).toBeVisible();
+  for (let tabs = 0; tabs < 20; tabs++) {
+    await page.keyboard.press('Tab');
+    if (await locator.evaluate((element) => element === document.activeElement))
+      break;
+  }
+  await expectKeyboardFocus(locator);
+}
+
 test('RTL keyboard and reduced motion', async ({ page, baseURL }, testInfo) => {
   await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' });
   await openCalendar(page, requiredFixture(baseURL), 'populated');
@@ -302,8 +315,7 @@ test('RTL keyboard and reduced motion', async ({ page, baseURL }, testInfo) => {
   ).toBe('none');
   await page.goto('/calendar?view=month&month=2026-12&day=2026-12-20');
   const previous = page.getByRole('link', { name: 'الشهر السابق' });
-  await previous.focus();
-  await expectKeyboardFocus(previous);
+  await tabToCalendarControl(page, previous);
   const selected = '2026-12-20';
   await dayCell(page, selected).focus();
   await expectKeyboardFocus(dayCell(page, selected));
@@ -329,8 +341,7 @@ test('RTL keyboard and reduced motion', async ({ page, baseURL }, testInfo) => {
   fixture = await seedCalendarBrowser('empty');
   await page.goto('/calendar');
   const widen = page.getByRole('link', { name: 'وسّع اختياراتك' });
-  await widen.focus();
-  await expectKeyboardFocus(widen);
+  await tabToCalendarControl(page, widen);
 });
 
 test('calendar lists apply saved choices, dates and ties', async ({
