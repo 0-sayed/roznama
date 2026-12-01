@@ -39,7 +39,7 @@ Only the future production fetch runner can contact the official portals. Use fi
 
 ## Runtime
 
-The Arabic shell is at `/`. The database readiness route is at `/api/health`. The dispatch stub and fetch job probe PostgreSQL and close their pools before exit.
+The Arabic shell is at `/`. The database readiness route is at `/api/health`. The dispatch and fetch jobs probe PostgreSQL and close their pools before exit.
 
 Start the test database service before you run `pnpm test:integration` or `pnpm job:fetch --silent`. Both commands require a local `roznama_test` database. The local fetch command always uses portal fixtures. Both commands preload a Node guard that allows TCP connections only to literal loopback addresses and blocks external DNS and UDP. This also works on GitHub runners without network namespaces or extra host tools.
 
@@ -54,3 +54,7 @@ docker compose -p roznama run --rm --no-deps -T app node /app/jobs/dispatch.cjs
 ```
 
 The planned fetch times are 07:30 and 17:30 in `Asia/Riyadh`. Dispatch runs every 15 minutes. Keep daily database backups off-host for 14 days.
+
+The logical reminder key is `(event_id, schedule_version, lead_days, user_id, channel)`. The change notice key is `(batch_id, user_id)` across the sources in one fetch.
+Push attempts track acceptance per installation generation. An acknowledgment confirms provider acceptance.
+Local `pnpm job:dispatch` uses the guarded test database with network delivery disabled. Integration tests exercise delivery through loopback providers.
