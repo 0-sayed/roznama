@@ -147,3 +147,15 @@ export const onboardingCopy = {
   otpToast: 'دخلت بنجاح، وانحفظت روزنامتك على حسابك.',
   googleToast: 'دخلت بحساب Google، وانحفظت روزنامتك على حسابك.',
 } as const;
+
+export function leadTimeLabel(value: number, closing: boolean) {
+  if (value === 1)
+    return closing
+      ? onboardingCopy.leadTimes.oneDayClosing
+      : onboardingCopy.leadTimes.oneDay;
+  const format =
+    value <= 10
+      ? onboardingCopy.leadTimes.withinTen
+      : onboardingCopy.leadTimes.afterTen;
+  return format.replace('{days}', String(value));
+}

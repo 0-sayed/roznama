@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
+import { calendarCopy } from '../../calendar/copy';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { consultationSectors, gazetteCategories } from '../../sources/taxonomy';
 import { choicesSchema, type Choices, type SourceGroup } from '../choices';
-import { onboardingCopy as copy } from '../onboarding-copy';
+import { leadTimeLabel, onboardingCopy as copy } from '../onboarding-copy';
 import { clearDraftState } from './draft-state';
 import { OnboardingShell } from './onboarding-shell';
-import { leadTimeLabel } from './reminder-fields';
 
 const title = 'اختيارات روزنامتك';
 
@@ -114,6 +114,9 @@ export function CompleteOnboarding({ google }: { google: boolean }) {
             </p>
           )}
           <Readback choices={result.choices} />
+          <Link className="onboarding-button" href="/calendar" prefetch={false}>
+            {calendarCopy.openCalendar}
+          </Link>
         </>
       ) : (
         <p role="status" className="onboarding-small">

@@ -1,15 +1,7 @@
 'use client';
 
 import { closeLeadTimes, effectLeadTimes, type Choices } from '../choices';
-import { onboardingCopy as copy } from '../onboarding-copy';
-
-export function leadTimeLabel(value: number, closing: boolean) {
-  if (value === 1)
-    return closing ? copy.leadTimes.oneDayClosing : copy.leadTimes.oneDay;
-  const format =
-    value <= 10 ? copy.leadTimes.withinTen : copy.leadTimes.afterTen;
-  return format.replace('{days}', String(value));
-}
+import { leadTimeLabel, onboardingCopy as copy } from '../onboarding-copy';
 
 function LeadTimes<Days extends number>({
   id,
