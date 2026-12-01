@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import pino, { type DestinationStream, type Logger } from 'pino';
 
-const sensitiveFields = [
+const sensitiveFields = new Set([
   'authorization',
   'cookie',
   'password',
@@ -26,7 +26,7 @@ const sensitiveFields = [
   'VAPID_PRIVATE_KEY',
   'CALENDAR_FEED_SECRET',
   'BACKUP_DESTINATION',
-];
+]);
 
 export function requestId(header: string | null): string {
   return header && /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(header)
@@ -38,13 +38,16 @@ export function createLogger(destination?: DestinationStream): Logger {
   return pino(
     {
       base: null,
-      redact: {
-        paths: sensitiveFields.flatMap((field) => [
-          field,
-          '*.' + field,
-          '*.*.' + field,
-        ]),
-        censor: '[REDACTED]',
+      hooks: {
+        streamWrite(line) {
+          // Redact the emitted JSON, including child bindings and serialized values.
+          const payload: unknown = JSON.parse(line);
+          return (
+            JSON.stringify(payload, (key, value: unknown) =>
+              sensitiveFields.has(key) ? '[REDACTED]' : value,
+            ) + '\n'
+          );
+        },
       },
     },
     destination,

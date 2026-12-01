@@ -48,4 +48,33 @@ describe('structured logs', () => {
     });
     expect(line).not.toContain('synthetic-');
   });
+
+  it('redacts deeply nested fields in emitted objects and child bindings', () => {
+    const lines: string[] = [];
+    const log = createLogger({
+      write: (line) => {
+        lines.push(line);
+      },
+    });
+    const payload = {
+      event: {
+        data: [{ delivery: { keys: { auth: 'synthetic-deep-auth' } } }],
+      },
+    };
+    const binding = {
+      first: { second: { third: { token: 'synthetic-deep-token' } } },
+    };
+    log.child({ binding }).info(payload, 'deep redaction check');
+
+    const [line = ''] = lines;
+    expect(line).not.toContain('synthetic-deep-');
+    expect(JSON.parse(line)).toMatchObject({
+      binding: { first: { second: { third: { token: '[REDACTED]' } } } },
+      event: { data: [{ delivery: { keys: { auth: '[REDACTED]' } } }] },
+      msg: 'deep redaction check',
+    });
+    expect(payload.event.data[0]?.delivery.keys.auth).toBe(
+      'synthetic-deep-auth',
+    );
+  });
 });
