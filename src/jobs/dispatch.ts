@@ -1,3 +1,3 @@
 import { runEntrypoint } from './run';
 
-void runEntrypoint('dispatch');
+void runEntrypoint({ kind: 'dispatch' });

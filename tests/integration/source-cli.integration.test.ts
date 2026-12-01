@@ -24,15 +24,19 @@ const preload = new URL(
   import.meta.url,
 );
 
-function command(mode: 'production' | 'development') {
-  return exec('pnpm', ['job:fetch', '--silent'], {
+function command(executable = 'pnpm', args = ['job:fetch', '--silent']) {
+  return exec(executable, args, {
     timeout: 35_000,
     env: {
       ...process.env,
-      DATABASE_URL: testDatabaseUrl,
-      NODE_ENV: mode,
-      NODE_OPTIONS:
-        mode === 'production' ? '--import=' + fileURLToPath(preload) : '',
+      TEST_DATABASE_URL: testDatabaseUrl,
+      NODE_ENV: 'production',
+      NODE_OPTIONS: [
+        process.env.NODE_OPTIONS,
+        '--import=' + fileURLToPath(preload),
+      ]
+        .filter(Boolean)
+        .join(' '),
       SOURCE_USER_AGENT: 'Roznama fixture (fixture@example.test)',
       ROZNAMA_SOURCE_FIXTURE_TIME: fixtureTime,
     },
@@ -43,7 +47,7 @@ it(
   'runs the real silent job on fixtures and replays its slot without extra writes',
   { timeout: 42_000 },
   async () => {
-    const first = await command('production');
+    const first = await command();
     expect(first.stdout).toContain('source.committed');
     const before = {
       runs: await db.select().from(sourceRuns),
@@ -85,7 +89,7 @@ it(
       await db.execute(sql`select to_regclass('public.reminder_deliveries') as reminders,
     to_regclass('public.change_deliveries') as changes`);
     expect(deliveryTables.rows).toEqual([{ reminders: null, changes: null }]);
-    const retry = await command('production');
+    const retry = await command();
     expect(retry.stdout).not.toContain('source.committed');
     expect(await db.select().from(sourceRuns)).toEqual(before.runs);
     expect(await db.select().from(events)).toEqual(before.events);
@@ -94,7 +98,26 @@ it(
   },
 );
 
-it('rejects local commands before they can fetch a portal', async () => {
-  await expect(command('development')).rejects.toMatchObject({ code: 1 });
+it('does not let a local TypeScript command opt into live fetching', async () => {
+  await expect(
+    command(process.execPath, [
+      '--import',
+      'tsx',
+      'src/jobs/fetch.ts',
+      '--live',
+    ]),
+  ).rejects.toMatchObject({
+    code: 1,
+    stderr: expect.stringContaining(
+      'Live source fetching requires the production job bundle',
+    ),
+  });
+  expect(await db.select().from(sourceRuns)).toEqual([]);
+});
+
+it('rejects live arguments in the local fixture command', async () => {
+  await expect(command('pnpm', ['job:fetch', '--live'])).rejects.toMatchObject({
+    code: 2,
+  });
   expect(await db.select().from(sourceRuns)).toEqual([]);
 });

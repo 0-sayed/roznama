@@ -86,3 +86,113 @@ describe('portal transport', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['ECONNRESET', 'EAI_AGAIN', 'UND_ERR_SOCKET'])(
+  'retries a transient fetch failure caused by %s',
+  async (code) => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockRejectedValueOnce(new TypeError('fetch failed', { cause: { code } }))
+      .mockResolvedValueOnce(new Response('ok'));
+    const { get, sleep } = transport(fetch);
+    await expect(get(rss)).resolves.toMatchObject({ text: 'ok' });
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(2000);
+  },
+);
+
+it('does not retry a redirect rejection or invalid UTF-8', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockRejectedValueOnce(
+      new TypeError('fetch failed', {
+        cause: new Error('unexpected redirect'),
+      }),
+    )
+    .mockResolvedValueOnce(new Response(Uint8Array.of(255)));
+  const { get, sleep } = transport(fetch);
+  await expect(get(rss)).rejects.toMatchObject({ code: 'http_error' });
+  await expect(get(rss)).rejects.toMatchObject({ code: 'http_error' });
+  expect(sleep).not.toHaveBeenCalledWith(2000);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+const wallTime = new Date('2026-12-01T12:00:00Z');
+
+it.each([
+  ['Wed, 02 Dec 2026 07:00:00 GMT', '2026-12-02T07:00:00Z'],
+  ['Wednesday, 02-Dec-26 07:00:00 GMT', '2026-12-02T07:00:00Z'],
+  ['Wed Dec  2 07:00:00 2026', '2026-12-02T07:00:00Z'],
+  ['Tue, 30 Feb 2027 07:00:00 GMT', '2026-12-02T00:00:00Z'],
+  ['Wed, 02 Dec 2026 24:00:00 GMT', '2026-12-02T00:00:00Z'],
+  ['2026-12-02T07:00:00Z', '2026-12-02T00:00:00Z'],
+  ['1', '2026-12-02T00:00:00Z'],
+])(
+  'parses Retry-After %s as an HTTP deadline with a 12-hour floor for 429',
+  async (header, expected) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(wallTime);
+    try {
+      const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+        new Response(null, {
+          status: 429,
+          headers: { 'retry-after': header },
+        }),
+      );
+      const { get } = transport(fetch);
+      await expect(get(rss)).rejects.toMatchObject({
+        code: 'rate_limited',
+        retryAt: new Date(expected),
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
+it('defers a source on 503 when Retry-After exceeds the in-run retry delay', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(wallTime);
+  try {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        new Response(null, { status: 503, headers: { 'retry-after': '120' } }),
+      );
+    const { get, sleep } = transport(fetch);
+    for (let request = 0; request < 2; request += 1) {
+      await expect(get(rss)).rejects.toMatchObject({
+        code: 'upstream_error',
+        retryAt: new Date('2026-12-01T12:02:00Z'),
+      });
+    }
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each(['1', 'invalid'])(
+  'retries 503 once with the bounded delay for Retry-After %s',
+  async (header) => {
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(
+        new Response(null, { status: 503, headers: { 'retry-after': header } }),
+      )
+      .mockResolvedValueOnce(new Response('ok'));
+    const { get, sleep } = transport(fetch);
+    await expect(get(rss)).resolves.toMatchObject({ text: 'ok' });
+    expect(sleep).toHaveBeenCalledExactlyOnceWith(2000);
+  },
+);
+
+it('preserves the upstream failure when the last request uses the budget', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValue(new Response(null, { status: 502 }));
+  const { get, sleep } = transport(fetch, 1);
+  await expect(get(rss)).rejects.toMatchObject({ code: 'upstream_error' });
+  expect(sleep).not.toHaveBeenCalled();
+  await expect(get(rss)).rejects.toMatchObject({ code: 'request_limit' });
+});

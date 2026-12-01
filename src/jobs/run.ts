@@ -4,7 +4,7 @@ import { createPortalGet } from '../modules/sources/http';
 import { runSourceFetches } from '../modules/sources/runner';
 import type { RunMode } from '../modules/sources/types';
 import { closeDb, probeDb } from '../server/db/client';
-import { readShellEnv, requireFeatureEnv } from '../server/env/schema';
+import { readShellEnv } from '../server/env/schema';
 import { logger, safeFailure } from '../server/logging';
 
 type JobKind = 'fetch' | 'dispatch';
@@ -78,30 +78,38 @@ export async function runJob(
   return 0;
 }
 
-export async function runEntrypoint(kind: JobKind): Promise<void> {
+interface FetchConfig {
+  databaseUrl: string;
+  userAgent: string;
+  fetch: typeof globalThis.fetch;
+}
+
+type Entrypoint =
+  { kind: 'dispatch' } | { kind: 'fetch'; configure: () => FetchConfig };
+
+export async function runEntrypoint(
+  entry: Entrypoint,
+  args = process.argv.slice(2),
+): Promise<void> {
   let databaseUrl: string | undefined;
-  let userAgent: string | undefined;
-  process.exitCode = await runJob(kind, process.argv.slice(2), {
+  let config: FetchConfig | undefined;
+  process.exitCode = await runJob(entry.kind, args, {
     ready() {
-      if (kind === 'fetch') {
-        if (process.env.NODE_ENV !== 'production')
-          throw new Error('Source fetching requires the production runner');
-        userAgent = requireFeatureEnv('source', process.env).SOURCE_USER_AGENT;
-      }
-      databaseUrl = readShellEnv(process.env).databaseUrl;
+      if (entry.kind === 'fetch') config = entry.configure();
+      databaseUrl =
+        config?.databaseUrl ?? readShellEnv(process.env).databaseUrl;
       return probeDb(databaseUrl);
     },
     async fetch(mode) {
-      if (!databaseUrl || !userAgent)
-        throw new Error('Source runner is not configured');
-      const identity = userAgent;
+      if (!config) throw new Error('Source runner is not configured');
+      const { databaseUrl, userAgent, fetch } = config;
       const result = await runSourceFetches({
         databaseUrl,
         mode,
         now: () => new Date(),
         log: logger,
         getForSource: (source, signal) =>
-          createPortalGet(source, { userAgent: identity, signal }),
+          createPortalGet(source, { userAgent, signal, fetch }),
       });
       return result.ok;
     },
