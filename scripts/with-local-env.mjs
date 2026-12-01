@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { constants } from 'node:os';
 import { resolveLocalEnv } from './local-env.mjs';
 
 try {
@@ -24,7 +25,7 @@ try {
   child.once('exit', (code, signal) => {
     process.off('SIGINT', interrupt);
     process.off('SIGTERM', terminate);
-    process.exitCode = code ?? (signal === 'SIGINT' ? 130 : 143);
+    process.exitCode = code ?? (signal ? 128 + constants.signals[signal] : 1);
   });
 } catch (error) {
   console.error(error.message);

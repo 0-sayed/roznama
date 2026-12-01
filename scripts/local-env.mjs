@@ -23,12 +23,18 @@ export function resolveLocalEnv(input) {
     defaultTestPgPort,
     'TEST_POSTGRES_PORT',
   );
-  const appPort = port(
-    input.APP_PORT,
-    defaultAppPort + postgresPort - defaultPgPort,
-    'APP_PORT',
-  );
-  if (new Set([postgresPort, testPostgresPort, appPort]).size !== 3) {
+  const dbPorts = new Set([postgresPort, testPostgresPort]);
+  let derivedAppPort = defaultAppPort + postgresPort - defaultPgPort;
+  if (
+    derivedAppPort < 1024 ||
+    derivedAppPort > 65535 ||
+    dbPorts.has(derivedAppPort)
+  ) {
+    derivedAppPort = defaultAppPort;
+    while (dbPorts.has(derivedAppPort)) derivedAppPort++;
+  }
+  const appPort = port(input.APP_PORT, derivedAppPort, 'APP_PORT');
+  if (dbPorts.size !== 2 || dbPorts.has(appPort)) {
     throw new Error('Local app and database ports must be distinct');
   }
   const appOrigin = input.APP_ORIGIN?.trim() || 'http://127.0.0.1:' + appPort;
@@ -46,6 +52,6 @@ export function resolveLocalEnv(input) {
     TEST_DATABASE_URL:
       input.TEST_DATABASE_URL?.trim() ||
       'postgresql://127.0.0.1:' + testPostgresPort + '/roznama_test',
-    TZ: input.TZ?.trim() || 'Asia/Riyadh',
+    TZ: 'Asia/Riyadh',
   };
 }
