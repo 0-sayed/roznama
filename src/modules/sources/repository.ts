@@ -1,0 +1,175 @@
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { PoolClient } from 'pg';
+import type { getDb } from '../../server/db/client';
+import {
+  sourceFetchRequests,
+  sourceItems,
+  sourceRuns,
+  sources,
+} from '../../server/db/schema';
+import type { RunMode, SourceId } from './types';
+
+export type StartedSourceRun = typeof sourceRuns.$inferSelect;
+
+export function sourceClientDb(client: PoolClient) {
+  return drizzle(client);
+}
+
+const activeRequest = (source: SourceId) =>
+  and(
+    eq(sourceFetchRequests.sourceId, source),
+    inArray(sourceFetchRequests.state, ['pending', 'claimed']),
+  );
+
+export async function beginSourceRun(
+  client: PoolClient,
+  sourceId: SourceId,
+  mode: RunMode,
+  slot: Date,
+  startedAt: Date,
+) {
+  return sourceClientDb(client).transaction(async (tx) => {
+    const [source] = await tx
+      .select()
+      .from(sources)
+      .where(eq(sources.id, sourceId));
+    if (!source) throw new Error('Missing source seed');
+    if (source.blockedUntil && source.blockedUntil > startedAt)
+      return { status: 'blocked' } as const;
+    const abandoned = await tx
+      .update(sourceRuns)
+      .set({ outcome: 'interrupted', finishedAt: startedAt })
+      .where(
+        and(
+          eq(sourceRuns.sourceId, sourceId),
+          eq(sourceRuns.outcome, 'running'),
+        ),
+      )
+      .returning();
+    for (const attempt of abandoned) {
+      if (!attempt.requestId) continue;
+      const exhausted = attempt.attempt >= 2;
+      await tx
+        .update(sourceFetchRequests)
+        .set({
+          state: exhausted ? 'failed' : 'pending',
+          claimedAt: null,
+          finishedAt: exhausted ? startedAt : null,
+        })
+        .where(
+          and(
+            eq(sourceFetchRequests.id, attempt.requestId),
+            eq(sourceFetchRequests.state, 'claimed'),
+          ),
+        );
+    }
+    const [request] =
+      mode === 'normal'
+        ? await tx
+            .select()
+            .from(sourceFetchRequests)
+            .where(activeRequest(sourceId))
+            .for('update')
+        : [];
+    const [covered] =
+      mode === 'normal'
+        ? await tx
+            .select({ id: sourceRuns.id })
+            .from(sourceRuns)
+            .where(
+              and(
+                eq(sourceRuns.sourceId, sourceId),
+                eq(sourceRuns.scheduledSlot, slot),
+                eq(sourceRuns.outcome, 'succeeded'),
+              ),
+            )
+        : [];
+    if (covered && !request) return { status: 'completed' } as const;
+    const trigger = request
+      ? 'manual'
+      : mode === 'silent'
+        ? 'backfill'
+        : 'scheduled';
+    const runKey = request
+      ? 'manual:' + request.id
+      : trigger + ':' + slot.toISOString();
+    const [prior] = await tx
+      .select({ attempt: sourceRuns.attempt, outcome: sourceRuns.outcome })
+      .from(sourceRuns)
+      .where(
+        and(eq(sourceRuns.sourceId, sourceId), eq(sourceRuns.runKey, runKey)),
+      )
+      .orderBy(desc(sourceRuns.attempt))
+      .limit(1);
+    if (prior?.outcome === 'succeeded') return { status: 'completed' } as const;
+    const attempt = (prior?.attempt ?? 0) + 1;
+    if (attempt > 2) return { status: 'failed' } as const;
+    if (request) {
+      await tx
+        .update(sourceFetchRequests)
+        .set({ state: 'claimed', claimedAt: startedAt })
+        .where(eq(sourceFetchRequests.id, request.id));
+    }
+    const [run] = await tx
+      .insert(sourceRuns)
+      .values({
+        sourceId,
+        runKey,
+        attempt,
+        trigger,
+        requestId: request?.id,
+        scheduledSlot: mode === 'normal' && !covered ? slot : null,
+        mode:
+          !source.lastSuccessAt || (request?.mode ?? mode) === 'silent'
+            ? 'silent'
+            : 'normal',
+        outcome: 'running',
+        startedAt,
+      })
+      .returning();
+    if (!run) throw new Error('Source run creation returned no row');
+    await tx
+      .update(sources)
+      .set({ lastAttemptAt: startedAt })
+      .where(eq(sources.id, sourceId));
+    return { status: 'started', run, coverage: source.coverage } as const;
+  });
+}
+
+export async function readUqnHistory(client: PoolClient) {
+  const rows = await sourceClientDb(client)
+    .select()
+    .from(sourceItems)
+    .where(eq(sourceItems.sourceId, 'uqn'))
+    .orderBy(asc(sourceItems.lastObservedAt), asc(sourceItems.externalId));
+  return rows.flatMap(
+    ({ evidence, entity, externalId, officialUrl, taxonomyId, title }) =>
+      evidence.source === 'uqn'
+        ? [{ ...evidence, externalId, officialUrl, taxonomyId, title, entity }]
+        : [],
+  );
+}
+
+export async function enqueueSourceFetch(
+  db: ReturnType<typeof getDb>,
+  input: { source: SourceId; mode: RunMode },
+) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const [inserted] = await db
+      .insert(sourceFetchRequests)
+      .values({ sourceId: input.source, mode: input.mode })
+      .onConflictDoNothing()
+      .returning({ id: sourceFetchRequests.id });
+    if (inserted) return { status: 'queued', requestId: inserted.id } as const;
+    const [pending] = await db
+      .select({ id: sourceFetchRequests.id, mode: sourceFetchRequests.mode })
+      .from(sourceFetchRequests)
+      .where(activeRequest(input.source));
+    if (pending)
+      return pending.mode === input.mode
+        ? ({ status: 'queued', requestId: pending.id } as const)
+        : ({ status: 'conflict' } as const);
+  }
+  throw new Error('Source request queue changed too often');
+}
