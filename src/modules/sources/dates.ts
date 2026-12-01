@@ -103,10 +103,8 @@ export function addDays(day: Day, offset: number): Day {
 }
 
 export function toUmmAlQura(day: Day) {
-  if (hijri.resolvedOptions().calendar !== 'islamic-umalqura') {
-    throw new Error('Umm Al-Qura calendar is unavailable');
-  }
-  return parts(hijri, new Date(Date.parse(day) + dayMillis / 2));
+  checkUmmAlQura(hijri);
+  return parts(hijri, calendarNoon(day));
 }
 
 export function fromUmmAlQura(raw: string): Day | null {
@@ -136,4 +134,18 @@ export function fromUmmAlQura(raw: string): Day | null {
     else high = mid - 1;
   }
   return null;
+}
+
+export function calendarNoon(day: Day) {
+  return new Date(Date.parse(day) + dayMillis / 2);
+}
+
+export function daysBetween(from: Day, until: Day) {
+  return (Date.parse(until) - Date.parse(from)) / dayMillis;
+}
+
+export function checkUmmAlQura(formatter: Intl.DateTimeFormat) {
+  if (formatter.resolvedOptions().calendar !== 'islamic-umalqura') {
+    throw new Error('Umm Al-Qura calendar is unavailable');
+  }
 }

@@ -1,0 +1,96 @@
+export const calendarCopy = {
+  calendar: {
+    title: 'روزنامتي',
+    settingsAria: 'إعدادات روزنامتك',
+    viewAria: 'طريقة العرض',
+    view: {
+      list: 'القائمة',
+      month: 'الشهر',
+    },
+    tabs: {
+      up: 'الجاية',
+      past: 'آخر 30 يوم',
+    },
+    noUpcoming: 'ما فيه أحداث جاية في اختياراتك الحين.',
+    noRecent: 'ما فيه أحداث في آخر 30 يوم.',
+    month: {
+      prevAria: 'الشهر السابق',
+      nextAria: 'الشهر الجاي',
+      dayWithEventsAria: '{date}، أحداث: {count}',
+      weekdays: ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'],
+      noEvents: 'ما فيه أحداث في هذا اليوم.',
+    },
+    card: {
+      gazetteMeta: 'أم القرى · {category}',
+      consultationMeta: 'استطلاع · {category}',
+      effectReminder: 'باقي {leadTime} على نفاذ: {title}',
+      closingReminder: 'باقي {leadTime} على نهاية استطلاع: {title}',
+    },
+  },
+  empty: {
+    title: 'ما فيه أحداث جديدة الحين',
+    lead: 'روزنامتك شغّالة، وأول ما ينزل شي في اختياراتك بيطلع لك هنا ويوصلك إشعار.',
+    widen: 'وسّع اختياراتك',
+  },
+  detail: {
+    title: 'تفاصيل الحدث',
+    allDay: '{date} · طوال اليوم',
+    labels: {
+      type: 'نوع الحدث',
+      source: 'المصدر',
+      category: 'نوع الإصدار',
+      sector: 'القطاع',
+      entity: 'الجهة',
+      basis: 'أساس التاريخ',
+      effect: 'النفاذ',
+      consultationPeriod: 'فترة الاستطلاع',
+      reminders: 'التذكيرات',
+    },
+    sources: {
+      uq: 'جريدة أم القرى',
+      is: 'منصة استطلاع',
+    },
+    basisQuote: '«{clause}»',
+    effectiveUnknown: 'غير محدد في النص',
+    effectiveOnPublication: '{date} (من تاريخ النشر)',
+    periodFrom: 'من {date}',
+    periodTo: 'إلى {date}',
+    reminderLine: 'قبل {leadTime} · {date}',
+    disclaimer:
+      'المرجع دايماً النص المنشور في المصدر الرسمي؛ الروزنامة أداة متابعة وتذكير.',
+    official: {
+      uq: 'اقرأ النص الرسمي في أم القرى',
+      participate: 'شارك برأيك في منصة استطلاع',
+      openProject: 'افتح المشروع في منصة استطلاع',
+    },
+  },
+  eventBadges: {
+    publish: 'نشر',
+    effect: 'نفاذ',
+    open: 'طرح للاستطلاع',
+    close: 'انتهاء الاستطلاع',
+    reminder: 'تذكير',
+  },
+  relativeDays: {
+    today: 'اليوم',
+    tomorrow: 'بكرة',
+    yesterday: 'أمس',
+    withinTen: 'بعد {days} أيام',
+    afterTen: 'بعد {days} يوم',
+    pastWithinTen: 'قبل {days} أيام',
+    pastAfterTen: 'قبل {days} يوم',
+  },
+  openCalendar: 'افتح روزنامتي',
+} as const;
+
+const typeLabels = {
+  publication: calendarCopy.eventBadges.publish,
+  effective: calendarCopy.eventBadges.effect,
+  consultation_open: calendarCopy.eventBadges.open,
+  consultation_close: calendarCopy.eventBadges.close,
+  reminder: calendarCopy.eventBadges.reminder,
+};
+
+export function eventLabel(type: keyof typeof typeLabels) {
+  return typeLabels[type];
+}
