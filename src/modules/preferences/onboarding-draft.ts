@@ -4,7 +4,8 @@ import { eq, lte } from 'drizzle-orm';
 import type { getDb } from '../../server/db/client';
 import { onboardingDrafts } from '../../server/db/schema';
 import { type Choices, choicesSchema } from './choices';
-import { ensurePreferences, readPreferences, saveChoices } from './repository';
+import { ensurePreferences, readPreferences } from './repository';
+import { writeReminderChoices } from './writes';
 
 export const draftLifetimeSeconds = 24 * 60 * 60;
 
@@ -57,7 +58,7 @@ export function createOnboardingDrafts(db: ReturnType<typeof getDb>) {
             throw new InvalidOnboardingDraft();
           }
           if (!draft.consumedUserId) {
-            await saveChoices(tx, userId, draft.choices);
+            await writeReminderChoices(tx, userId, draft.choices, new Date());
             await tx
               .update(onboardingDrafts)
               .set({ choices: null, consumedUserId: userId, consumedAt: now })

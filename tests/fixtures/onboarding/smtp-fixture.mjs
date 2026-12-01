@@ -1,6 +1,7 @@
 import { SMTPServer } from 'smtp-server';
 
-export async function startSmtpFixture(tls) {
+export async function startSmtpFixture(tls, { captureReminders = false } = {}) {
+  const reminders = [];
   const captured = new Map();
   const server = new SMTPServer({
     key: tls.key,
@@ -21,6 +22,15 @@ export async function startSmtpFixture(tls) {
         const separator = raw.indexOf('\r\n\r\n');
         const headers = raw.slice(0, separator);
         const content = raw.slice(separator + 4);
+        if (
+          captureReminders &&
+          /^Subject: /im.test(headers) &&
+          /^Content-Type: multipart\/alternative/im.test(headers)
+        ) {
+          reminders.push(raw);
+          reply(null, 'Reminder captured by fixture');
+          return;
+        }
         const body = /^Content-Transfer-Encoding: base64/im.test(headers)
           ? Buffer.from(content, 'base64').toString('utf8')
           : content.replace(/=\r\n/g, '');
@@ -40,6 +50,7 @@ export async function startSmtpFixture(tls) {
     server.listen(0, '127.0.0.1', resolve);
   });
   return {
+    reminders,
     port: server.server.address().port,
     take(email) {
       const otp = captured.get(email);

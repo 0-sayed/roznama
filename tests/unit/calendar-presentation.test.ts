@@ -1,5 +1,4 @@
-import { expect, test, vi } from 'vitest';
-import { drizzle } from 'drizzle-orm/node-postgres';
+import { expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { calendarDates } from '../../src/modules/calendar/dates';
 import { calendarCopy } from '../../src/modules/calendar/copy';
@@ -12,10 +11,7 @@ import {
   groupTimeline,
   type TimelineEntry,
 } from '../../src/modules/calendar/presentation';
-import { readReminderPresentation } from '../../src/modules/calendar/reminder-read';
-import { defaultChoices } from '../../src/modules/preferences/choices';
 import { addDays, riyadhDay } from '../../src/modules/sources/dates';
-import * as schema from '../../src/server/db/schema';
 
 test('uses Riyadh at the UTC boundary and formats relative dates', () => {
   const today = riyadhDay(new Date('2026-12-01T21:00:00Z'));
@@ -139,18 +135,6 @@ test('orders one timeline in all views', () => {
       ),
     ).map((group) => group.month),
   ).toEqual(['2026-12', '2027-01']);
-});
-
-test('keeps the reminder reader empty before T004', async () => {
-  const db = drizzle.mock({ schema });
-  const select = vi.spyOn(db, 'select');
-  expect(
-    await readReminderPresentation(db, {
-      now: new Date(),
-      owner: { userId: 'owner', channel: 'email', choices: defaultChoices() },
-    }),
-  ).toEqual({ cards: [], leads: [] });
-  expect(select).not.toHaveBeenCalled();
 });
 
 test('builds and validates an encoded stable link', () => {

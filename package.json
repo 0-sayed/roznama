@@ -29,6 +29,7 @@
     "react-dom": "19.3.1",
     "saxes": "6.0.0",
     "server-only": "0.0.1",
+    "web-push": "3.6.7",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -39,6 +40,7 @@
     "@types/pg": "8.23.1",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/web-push": "3.6.4",
     "@vitest/coverage-v8": "5.1.2",
     "drizzle-kit": "0.31.11",
     "esbuild": "0.28.2",
@@ -74,7 +76,7 @@
     "start": "node --env-file-if-exists=.env scripts/with-local-env.mjs .next/standalone/server.js",
     "build:app": "TZ=Asia/Riyadh next build && node scripts/stage-standalone.mjs",
     "job:fetch": "bash scripts/test-source-offline.sh --db -- node --env-file-if-exists=.env scripts/with-local-env.mjs --import tsx tests/fixtures/sources/job.ts",
-    "job:dispatch": "node --env-file-if-exists=.env scripts/with-local-env.mjs --import tsx src/jobs/dispatch.ts",
+    "job:dispatch": "bash scripts/test-source-offline.sh --db -- node --env-file-if-exists=.env scripts/with-local-env.mjs --import tsx tests/fixtures/reminders/job.ts",
     "build:jobs": "esbuild src/jobs/fetch.ts src/jobs/dispatch.ts --bundle --platform=node --target=node22 --format=cjs --external:pg --external:pino --define:ROZNAMA_LIVE_FETCH=true --outdir=dist/jobs --out-extension:.js=.cjs",
     "build": "pnpm build:app && pnpm build:jobs",
     "test:e2e": "node --env-file-if-exists=.env scripts/with-local-env.mjs node_modules/@playwright/test/cli.js test --config playwright.config.ts",

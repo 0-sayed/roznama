@@ -20,7 +20,11 @@ export default function configureNext(phase: string): NextConfig {
       return [
         {
           source: '/sw.js',
-          headers: [{ key: 'Cache-Control', value: 'no-cache' }],
+          headers: [
+            { key: 'Cache-Control', value: 'no-cache' },
+            { key: 'Service-Worker-Allowed', value: '/' },
+            { key: 'Content-Type', value: 'text/javascript; charset=utf-8' },
+          ],
         },
       ];
     },

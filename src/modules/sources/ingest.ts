@@ -9,6 +9,8 @@ import {
   sources,
 } from '../../server/db/schema';
 import { sourceClientDb, type StartedSourceRun } from './repository';
+import { lockDeliveryWrites } from '../reminders/gate';
+import { reconcileItems } from '../reminders/planner';
 import type {
   CompleteSnapshot,
   Day,
@@ -236,7 +238,7 @@ async function commitItem(
     fact(null, null, { kind: 'evidence_changed' });
   }
   if (facts.length) await tx.insert(sourceChanges).values(facts);
-  return { events: eventChanges, changes: facts.length };
+  return { itemId, events: eventChanges, changes: facts.length };
 }
 
 export async function commitCompleteSnapshot(
@@ -246,6 +248,7 @@ export async function commitCompleteSnapshot(
   finishedAt: Date,
 ): Promise<IngestCounts> {
   return sourceClientDb(client).transaction(async (tx) => {
+    await lockDeliveryWrites(tx);
     const [current] = await tx
       .select()
       .from(sourceRuns)
@@ -256,6 +259,7 @@ export async function commitCompleteSnapshot(
       throw new Error('Source run is no longer active');
     const counts = { items: snapshot.items.length, events: 0, changes: 0 };
     const ids = new Set<string>();
+    const touched: string[] = [];
     for (const item of snapshot.items) {
       if (ids.has(item.externalId))
         throw new Error('Duplicate source item in snapshot');
@@ -269,7 +273,9 @@ export async function commitCompleteSnapshot(
       );
       counts.events += delta.events;
       counts.changes += delta.changes;
+      if (delta.events || delta.changes) touched.push(delta.itemId);
     }
+    await reconcileItems(tx, touched, finishedAt);
     await tx
       .update(sourceRuns)
       .set({

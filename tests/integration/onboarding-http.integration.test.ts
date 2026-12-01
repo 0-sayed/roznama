@@ -224,6 +224,8 @@ it('uses generic request and verification responses, then finalizes a staged acc
     choices,
     channel: 'off',
     savedDraft: true,
+    publicVapidKey: null,
+    emailAvailable: true,
   });
   expect(completed.headers.getSetCookie()[0]).toContain('Max-Age=0');
   const reused = await http.authAction(
@@ -285,6 +287,8 @@ it('uses fixed Google returns and leaves an abandoned draft out of existing-acco
       choices: defaultChoices(),
       channel: 'off',
       savedDraft: false,
+      publicVapidKey: null,
+      emailAvailable: true,
     });
   } finally {
     vi.unstubAllGlobals();

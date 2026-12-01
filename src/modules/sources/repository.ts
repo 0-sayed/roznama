@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import type { PoolClient } from 'pg';
 import type { getDb } from '../../server/db/client';
+import * as schema from '../../server/db/schema';
 import {
   events,
   sourceFetchRequests,
@@ -14,7 +15,7 @@ import type { RunMode, SourceId, SourceCoverage } from './types';
 export type StartedSourceRun = typeof sourceRuns.$inferSelect;
 
 export function sourceClientDb(client: PoolClient) {
-  return drizzle(client);
+  return drizzle(client, { schema });
 }
 
 const activeRequest = (source: SourceId) =>
@@ -39,6 +40,7 @@ export async function beginSourceRun(
   mode: RunMode,
   slot: Date,
   startedAt: Date,
+  reminderBatchId?: string,
 ) {
   return sourceClientDb(client).transaction(async (tx) => {
     const [source] = await tx
@@ -121,6 +123,7 @@ export async function beginSourceRun(
       .values({
         sourceId,
         runKey,
+        reminderBatchId,
         attempt,
         trigger,
         requestId: request?.id,

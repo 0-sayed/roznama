@@ -1,4 +1,7 @@
 import type { Day } from '../sources/types';
+import { addDays, riyadhDay } from '../sources/dates';
+import { leadSchedule } from '../reminders/schedule';
+import { readFilteredEvent, readFilteredEvents } from './repository';
 import type { CalendarDb, CalendarOwner, EventWindow } from './repository';
 
 export interface ReminderCard {
@@ -27,7 +30,41 @@ type ReminderRead = (
   leads: readonly ReminderLead[];
 }>;
 
-export const readReminderPresentation: ReminderRead = () => {
-  // T004 supplies eligible rows for the current event schedule version.
-  return Promise.resolve({ cards: [], leads: [] });
+export const readReminderPresentation: ReminderRead = async (
+  db,
+  { owner, now, window, eventId },
+) => {
+  if (eventId) {
+    const event = await readFilteredEvent(db, owner, eventId);
+    const leads = event
+      ? leadSchedule(event, owner.choices)
+          .filter(({ dueAt }) => dueAt >= now)
+          .map(({ day, leadDays }) => ({ day, leadDays }))
+      : [];
+    return { cards: [], leads };
+  }
+
+  const today = riyadhDay(now);
+  const from = window?.from && window.from > today ? window.from : today;
+  const until = window?.until;
+  const events = await readFilteredEvents(db, owner, {
+    from,
+    until: until ? addDays(until, 30) : undefined,
+  });
+  const cards = events.flatMap((event) =>
+    leadSchedule(event, owner.choices)
+      .filter(
+        ({ day, dueAt }) =>
+          dueAt >= now && day >= from && (!until || day < until),
+      )
+      .map(({ eventId, eventType, day, leadDays }) => ({
+        id: `${eventId}:lead:${leadDays.toString()}`,
+        eventId,
+        eventType,
+        title: event.title,
+        day,
+        leadDays,
+      })),
+  );
+  return { cards, leads: [] };
 };

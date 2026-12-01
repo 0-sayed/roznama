@@ -27,10 +27,14 @@ export function installSourceDatabaseHooks() {
       await sleep(50);
     }
     await onboardingDb.transaction(async (tx) => {
+      await tx.execute(sql`delete from delivery_attempts`);
+      await tx.execute(sql`delete from reminder_deliveries`);
+      await tx.execute(sql`delete from change_deliveries`);
       await tx.execute(sql`delete from source_changes`);
       await tx.execute(sql`delete from events`);
       await tx.execute(sql`delete from source_items`);
       await tx.execute(sql`delete from source_runs`);
+      await tx.execute(sql`delete from reminder_fetch_batches`);
       await tx.execute(sql`delete from source_fetch_requests`);
       await tx.execute(sql`update sources set last_success_at = null, last_attempt_at = null,
         blocked_until = null, coverage = '{}'::jsonb`);

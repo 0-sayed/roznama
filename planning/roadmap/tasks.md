@@ -12,6 +12,6 @@ Basis · [Bootstrap Step 1](../bootstrap.md#step-1--planning-folder-ready) and [
 | [x] | 20 | `T001` - Account onboarding and choices | L | `feat/t001-account-onboarding` | T000 | `roadmap/tasks/T001-account-onboarding.md`, `context/business/requirements.md`, `context/design/inventory.json` |
 | [x] | 30 | `T002` - Official source ingestion | L | `feat/t002-official-source-ingestion` | T001 | `roadmap/tasks/T002-official-source-ingestion.md`, `context/business/sources.md`, `context/decisions.md` |
 | [x] | 40 | `T003` - Calendar and event details | L | `feat/t003-calendar-event-details` | T002 | `roadmap/tasks/T003-calendar-event-details.md`, `context/business/requirements.md`, `context/design/inventory.json` |
-| [ ] | 50 | `T004` - Reminders and delivery | L | `feat/t004-reminders-delivery` | T003 | `roadmap/tasks/T004-reminders-delivery.md`, `context/technical/architecture.md`, `context/decisions.md` |
+| [x] | 50 | `T004` - Reminders and delivery | L | `feat/t004-reminders-delivery` | T003 | `roadmap/tasks/T004-reminders-delivery.md`, `context/technical/architecture.md`, `context/decisions.md` |
 | [ ] | 60 | `T005` - Settings and account lifecycle | L | `feat/t005-settings-account-lifecycle` | T004 | `roadmap/tasks/T005-settings-account-lifecycle.md`, `context/technical/security.md`, `context/design/inventory.json` |
 | [ ] | 70 | `T006` - Admin and pilot operations | L | `feat/t006-admin-pilot-operations` | T005 | `roadmap/tasks/T006-admin-pilot-operations.md`, `context/technical/infrastructure.md`, `context/decisions.md` |

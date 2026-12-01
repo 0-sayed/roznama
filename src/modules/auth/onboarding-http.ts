@@ -1,3 +1,4 @@
+import { optionalPushEnv } from '../reminders/push-env';
 import { z } from 'zod';
 import { getDb } from '../../server/db/client';
 import { optionalAuthProvider, readShellEnv } from '../../server/env/schema';
@@ -109,6 +110,7 @@ export function createOnboardingHttp({
   secret,
   googleEnabled,
   emailEnabled,
+  publicVapidKey = null,
   localIp = true,
 }: {
   db: ReturnType<typeof getDb>;
@@ -117,6 +119,7 @@ export function createOnboardingHttp({
   secret?: string;
   googleEnabled: boolean;
   emailEnabled: boolean;
+  publicVapidKey?: string | null;
   localIp?: boolean;
 }) {
   const drafts = createOnboardingDrafts(db);
@@ -257,7 +260,12 @@ export function createOnboardingHttp({
       const token = draftCookie(request, origin);
       try {
         const saved = await drafts.finalizeChoices(session.user.id, token);
-        const response = json({ ...saved, savedDraft: token !== undefined });
+        const response = json({
+          ...saved,
+          savedDraft: token !== undefined,
+          publicVapidKey,
+          emailAvailable: emailEnabled,
+        });
         if (token !== undefined)
           setDraftCookie(response.headers, origin, '', 0);
         return response;
@@ -275,6 +283,15 @@ export function getOnboardingHttp() {
   const env = readShellEnv(process.env);
   const google = optionalAuthProvider('google', process.env);
   const email = optionalAuthProvider('email', process.env);
+  let publicVapidKey: string | null = null;
+  try {
+    publicVapidKey = optionalPushEnv(process.env)?.publicKey ?? null;
+  } catch {
+    logger.warn(
+      { event: 'notifications.push_config_invalid' },
+      'Push configuration is invalid',
+    );
+  }
   return createOnboardingHttp({
     db: getDb(env.databaseUrl),
     origin: env.appOrigin,
@@ -282,6 +299,7 @@ export function getOnboardingHttp() {
     secret: email?.BETTER_AUTH_SECRET ?? google?.BETTER_AUTH_SECRET,
     googleEnabled: !!google,
     emailEnabled: !!email,
+    publicVapidKey,
     localIp: process.env.NODE_ENV !== 'production',
   });
 }
