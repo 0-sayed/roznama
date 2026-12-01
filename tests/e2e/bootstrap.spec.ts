@@ -11,7 +11,7 @@ test('Arabic bootstrap shell and metadata', async ({
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(
     page.getByRole('heading', {
-      name: 'روزنامة الأنظمة السعودية',
+      name: 'كل جديد في الأنظمة، في روزنامتك.',
       exact: true,
     }),
   ).toBeVisible();
