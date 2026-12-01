@@ -1,0 +1,135 @@
+name: Continuous integration
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Riyadh
+  NEXT_TELEMETRY_DISABLED: '1'
+  LEFTHOOK: '0'
+
+jobs:
+  quality:
+    name: Quality
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm validate
+      - run: pnpm licenses:check
+
+  browser-db:
+    name: PostgreSQL and browsers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: roznama
+          POSTGRES_USER: r${{ github.run_id }}
+          POSTGRES_PASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        ports: ['127.0.0.1::5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      PGUSER: r${{ github.run_id }}
+      PGPASSWORD: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      APP_PORT: '3061'
+      APP_ORIGIN: http://127.0.0.1:3061
+      BETTER_AUTH_URL: http://127.0.0.1:3061
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare test database
+        env:
+          CI_POSTGRES_ID: ${{ job.services.postgres.id }}
+          CI_POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          test -n "$CI_POSTGRES_PORT"
+          docker exec "$CI_POSTGRES_ID" sh -c 'createdb -U "$POSTGRES_USER" roznama_test'
+          printf 'DATABASE_URL=postgresql://127.0.0.1:%s/roznama\n' "$CI_POSTGRES_PORT" >> "$GITHUB_ENV"
+          printf 'TEST_DATABASE_URL=postgresql://127.0.0.1:%s/roznama_test\n' "$CI_POSTGRES_PORT" >> "$GITHUB_ENV"
+      - run: pnpm test:integration
+      - run: pnpm build:app
+      - run: pnpm exec playwright install-deps chromium webkit
+      - run: pnpm exec playwright install --only-shell chromium
+      - run: pnpm exec playwright install webkit
+      - run: pnpm test:e2e
+
+  security-audit:
+    name: Security Audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level high
+
+  image:
+    name: Production image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+        with:
+          context: .
+          push: false
+          outputs: type=cacheonly
+
+  ci:
+    name: CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    if: always()
+    needs: [quality, browser-db, security-audit, image]
+    steps:
+      - name: Require every gate
+        env:
+          QUALITY: ${{ needs.quality.result }}
+          BROWSER_DB: ${{ needs.browser-db.result }}
+          SECURITY_AUDIT: ${{ needs.security-audit.result }}
+          IMAGE: ${{ needs.image.result }}
+        run: >-
+          test "$QUALITY" = success &&
+          test "$BROWSER_DB" = success &&
+          test "$SECURITY_AUDIT" = success &&
+          test "$IMAGE" = success

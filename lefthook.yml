@@ -1,0 +1,9 @@
+pre-commit:
+  jobs:
+    - name: staged-secrets
+      run: |
+        if ! command -v gitleaks >/dev/null 2>&1; then
+          echo 'Install Gitleaks before committing.' >&2
+          exit 1
+        fi
+        gitleaks git --staged --redact

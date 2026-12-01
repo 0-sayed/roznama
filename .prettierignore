@@ -1,0 +1,16 @@
+planning/
+pnpm-lock.yaml
+.next/
+.next-dev/
+dist/
+coverage/
+playwright-report/
+test-results/
+next-env.d.ts
+*.tsbuildinfo
+*.png
+.env*
+.agents/
+.codex/
+.aws/
+.superpowers/

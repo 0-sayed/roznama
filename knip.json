@@ -1,0 +1,12 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["scripts/*.mjs", "src/jobs/{fetch,dispatch}.ts"],
+  "project": [
+    "src/**/*.{ts,tsx,css}",
+    "scripts/*.mjs",
+    "tests/**/*.ts",
+    "*.config.{ts,mjs}"
+  ],
+  "ignoreDependencies": ["tsx"],
+  "vitest": { "config": ["vitest.config.ts", "vitest.integration.config.ts"] }
+}

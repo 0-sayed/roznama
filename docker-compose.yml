@@ -1,0 +1,41 @@
+x-postgres: &postgres
+  image: postgres:17-alpine
+  healthcheck:
+    test:
+      [
+        'CMD-SHELL',
+        'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+      ]
+    interval: 2s
+    timeout: 3s
+    retries: 15
+
+x-postgres-environment: &postgres-environment
+  POSTGRES_USER: ${PGUSER:?Run pnpm env:setup}
+  POSTGRES_PASSWORD: ${PGPASSWORD:?Run pnpm env:setup}
+  TZ: Asia/Riyadh
+
+services:
+  postgres:
+    <<: *postgres
+    environment:
+      <<: *postgres-environment
+      POSTGRES_DB: roznama
+    ports:
+      - '127.0.0.1:${POSTGRES_PORT:-15454}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+
+  postgres-test:
+    <<: *postgres
+    environment:
+      <<: *postgres-environment
+      POSTGRES_DB: roznama_test
+    ports:
+      - '127.0.0.1:${TEST_POSTGRES_PORT:-15455}:5432'
+    volumes:
+      - postgres-test-data:/var/lib/postgresql/data
+
+volumes:
+  postgres-data:
+  postgres-test-data:
