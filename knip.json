@@ -2,8 +2,10 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "scripts/*.mjs",
+    "scripts/source-test-port.ts",
     "src/jobs/{fetch,dispatch}.ts",
-    "tests/fixtures/onboarding/{start-e2e,google-fetch-preload}.mjs"
+    "tests/fixtures/onboarding/{start-e2e,google-fetch-preload}.mjs",
+    "tests/fixtures/sources/fetch-preload.mjs"
   ],
   "project": [
     "src/**/*.{ts,tsx,css}",
