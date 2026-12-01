@@ -24,9 +24,12 @@ assert(
     (step) => step.run === 'pnpm audit --audit-level high',
   ),
 );
-assert.equal(
-  ci.jobs['browser-db'].services.postgres.image,
-  'postgres:17-alpine',
+const postgres = ci.jobs['browser-db'].services.postgres;
+assert.equal(postgres.image, 'postgres:17-alpine');
+assert.match(
+  postgres.options,
+  /(?:^|\s)--health-cmd "pg_isready -h 127\.0\.0\.1 -U \$POSTGRES_USER -d \$POSTGRES_DB"(?:\s|$)/,
+  'The runner must pass the PostgreSQL health command as one Docker argument.',
 );
 
 const image = ci.jobs.image.steps.find((step) =>
