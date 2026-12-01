@@ -5,10 +5,15 @@ import { parsePushSubscription } from '../../src/modules/reminders/push-endpoint
 
 it('accepts an optional VAPID group and checks that the keys match', () => {
   const keys = createECDH('prime256v1');
-  keys.generateKeys();
+  keys.setPrivateKey(randomBytes(31));
+  const privateKey = Buffer.alloc(32);
+  privateKey.set(
+    keys.getPrivateKey(),
+    privateKey.length - keys.getPrivateKey().length,
+  );
   const env = {
     VAPID_PUBLIC_KEY: keys.getPublicKey().toString('base64url'),
-    VAPID_PRIVATE_KEY: keys.getPrivateKey().toString('base64url'),
+    VAPID_PRIVATE_KEY: privateKey.toString('base64url'),
     VAPID_SUBJECT: 'mailto:fixture@example.test',
   };
   expect(optionalPushEnv({})).toBeUndefined();

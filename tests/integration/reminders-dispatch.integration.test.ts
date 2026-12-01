@@ -6,7 +6,7 @@ import {
   writeReminderChannel,
   writeReminderChoices,
 } from '../../src/modules/preferences/writes';
-import { claimDue } from '../../src/modules/reminders/claims';
+import { claimDue, readClaim } from '../../src/modules/reminders/claims';
 import { dispatchDue } from '../../src/modules/reminders/dispatch';
 import { registerPush } from '../../src/modules/reminders/subscriptions';
 import { lockDeliveryWrites } from '../../src/modules/reminders/gate';
@@ -95,8 +95,17 @@ it('claims under overlap and accounts for provider acceptance once per eligible 
 it('fences a claim superseded by a channel write before delivery', async () => {
   const id = await setup('email');
   const [claimed] = await sourceDb.transaction((tx) => claimDue(tx, base, 1));
-  expect(claimed).toBeDefined();
+  if (!claimed) throw new Error('Missing claim');
+  await sourceDb.transaction(async (tx) => {
+    expect(await readClaim(tx, claimed)).toBeDefined();
+    expect(
+      await readClaim(tx, { ...claimed, token: randomUUID() }),
+    ).toBeUndefined();
+  });
   await sourceDb.transaction((tx) => writeReminderChannel(tx, id, 'off', base));
+  await sourceDb.transaction(async (tx) => {
+    expect(await readClaim(tx, claimed)).toBeUndefined();
+  });
   await dispatchDue({
     pool: getPool(testDatabaseUrl),
     origin: 'http://127.0.0.1:3061',
@@ -117,6 +126,46 @@ it('fences a claim superseded by a channel write before delivery', async () => {
         .where(eq(reminderDeliveries.userId, id))
     ).every(({ state }) => state === 'superseded'),
   ).toBe(true);
+});
+
+it('keeps due email work pending while SMTP is disabled', async () => {
+  const id = await setup('email');
+  await dispatchDue({
+    pool: getPool(testDatabaseUrl),
+    origin: 'http://127.0.0.1:3061',
+    clock: () => base,
+  });
+  const work = await sourceDb
+    .select()
+    .from(reminderDeliveries)
+    .where(eq(reminderDeliveries.userId, id));
+  const due = work.filter(({ dueAt }) => dueAt <= base);
+  expect(due.length).toBeGreaterThan(0);
+  expect(
+    due.every(
+      ({ state, nextAttemptAt }) => state === 'pending' && nextAttemptAt > base,
+    ),
+  ).toBe(true);
+});
+
+it('does not start delivery when preparation consumed the send budget', async () => {
+  const id = await setup('email');
+  let reads = 0;
+  const afterExpiry = new Date(base.getTime() + 172_800_000);
+  const counts = await dispatchDue({
+    pool: getPool(testDatabaseUrl),
+    origin: 'http://127.0.0.1:3061',
+    clock: () => (++reads <= 2 ? base : afterExpiry),
+    email: () => Promise.reject(new Error('Expired work reached the provider')),
+  });
+  expect(counts.attempts).toBeGreaterThan(0);
+  const attempts = await sourceDb
+    .select()
+    .from(deliveryAttempts)
+    .where(eq(deliveryAttempts.userId, id));
+  expect(attempts.every(({ code }) => code === 'send_budget_elapsed')).toBe(
+    true,
+  );
 });
 
 it('retires one generation, retries the other, and caps attempts', async () => {

@@ -1,0 +1,2 @@
+ALTER TABLE "change_deliveries" ADD COLUMN "preparation_failures" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
+ALTER TABLE "reminder_deliveries" ADD COLUMN "preparation_failures" integer DEFAULT 0 NOT NULL;

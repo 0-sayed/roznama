@@ -14,6 +14,7 @@ import { planClosedBatches, readBundleTarget } from './batches';
 import {
   claimDue,
   claimMatch,
+  deferFailedPreparation,
   finishClaim,
   readClaim,
   type Claim,
@@ -198,6 +199,18 @@ async function prepare(
   }
 
   let email: string | undefined;
+  if (
+    (owner.channel === 'email' && !options.email) ||
+    (owner.channel === 'push' && !options.push)
+  ) {
+    await finishClaim(
+      tx,
+      claim,
+      'pending',
+      new Date(Math.min(row.expiresAt.getTime(), now.getTime() + 900_000)),
+    );
+    return undefined;
+  }
   let installations: (Installation | undefined)[] = [];
   if (owner.channel === 'email' && options.email) {
     const [user] = await tx
@@ -328,15 +341,26 @@ export async function dispatchDue(
     counts.claimed++;
     await withDeliveryGate(options.pool, async (locked) => {
       const db = sourceClientDb(locked);
-      const intent = await db.transaction((tx) => prepare(tx, options, claim));
+      const intent = await db
+        .transaction((tx) => prepare(tx, options, claim))
+        .catch(async () => {
+          await db.transaction((tx) =>
+            deferFailedPreparation(tx, claim, options.clock()),
+          );
+          return undefined;
+        });
       if (!intent) return;
       const { attempt, target, policy, installation, email } = intent;
       let result: ProviderResult;
       try {
-        if (installation && options.push)
-          result = await options.push(installation, target, policy);
+        const now = options.clock();
+        const sendPolicy = { ...policy, now };
+        if (now >= policy.deadline)
+          result = { state: 'retryable', code: 'send_budget_elapsed' };
+        else if (installation && options.push)
+          result = await options.push(installation, target, sendPolicy);
         else if (email && options.email)
-          result = await options.email(email, target, policy);
+          result = await options.email(email, target, sendPolicy);
         else result = { state: 'rejected', code: 'transport_unavailable' };
       } catch {
         result = { state: 'unknown', code: 'unacknowledged' };

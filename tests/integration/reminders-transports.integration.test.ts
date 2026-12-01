@@ -10,11 +10,16 @@ it('uses the encrypted Web Push protocol and classifies fixture provider outcome
   const fixture = await startPushFixture([201, 404, 410, 429, 500, 'timeout']);
   const vapid = createECDH('prime256v1');
   vapid.generateKeys();
+  const privateKey = Buffer.alloc(32);
+  privateKey.set(
+    vapid.getPrivateKey(),
+    privateKey.length - vapid.getPrivateKey().length,
+  );
   const push = createPushSender(
     {
       subject: 'mailto:fixture@example.test',
       publicKey: vapid.getPublicKey().toString('base64url'),
-      privateKey: vapid.getPrivateKey().toString('base64url'),
+      privateKey: privateKey.toString('base64url'),
     },
     fixture.dial,
   );

@@ -82,6 +82,27 @@ export function claimMatch(claim: Claim) {
   );
 }
 
+export async function deferFailedPreparation(
+  tx: Transaction,
+  claim: Claim,
+  now: Date,
+) {
+  const table = deliveryTables[claim.kind];
+  const row = await readClaim(tx, claim);
+  if (!row) return;
+  const failures = row.preparationFailures + 1;
+  await tx
+    .update(table)
+    .set({ preparationFailures: failures })
+    .where(claimMatch(claim));
+  await finishClaim(
+    tx,
+    claim,
+    row.expiresAt <= now ? 'expired' : failures >= 3 ? 'failed' : 'pending',
+    new Date(Math.min(row.expiresAt.getTime(), now.getTime() + 900_000)),
+  );
+}
+
 export async function readClaim(
   tx: Transaction,
   claim: Claim,

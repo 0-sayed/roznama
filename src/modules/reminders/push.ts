@@ -63,20 +63,38 @@ interface PushCredentials {
   auth: string;
 }
 
+class PushLookupExpired extends Error {}
+
+async function lookupPushAddresses(hostname: string, signal: AbortSignal) {
+  if (signal.aborted) throw new PushLookupExpired();
+  let onAbort: (() => void) | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    onAbort = () => {
+      reject(new PushLookupExpired());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+  try {
+    return await Promise.race([lookup(hostname, { all: true }), deadline]);
+  } finally {
+    if (onAbort) signal.removeEventListener('abort', onAbort);
+  }
+}
+
 async function dialPublicPush(
   endpoint: URL,
   details: RequestDetails,
   signal: AbortSignal,
 ): Promise<PushResponse> {
   // No second lookup is performed. TLS still authenticates the original hostname.
-  const resolved = await lookup(endpoint.hostname, { all: true });
+  const resolved = await lookupPushAddresses(endpoint.hostname, signal);
   if (
     !resolved.length ||
     resolved.some(({ address }) => !publicPushAddress(address))
   ) {
     throw new Error('Unsafe push destination');
   }
-  signal.throwIfAborted();
+  if (signal.aborted) throw new PushLookupExpired();
   return new Promise((resolve, reject) => {
     const req = request(
       {
@@ -168,6 +186,8 @@ export function createPushSender(
         };
       return { state: 'rejected', code: 'push_rejected' };
     } catch (error) {
+      if (error instanceof PushLookupExpired)
+        return { state: 'retryable', code: 'push_dns_timeout' };
       if (error instanceof Error && error.message === 'Unsafe push destination')
         return { state: 'rejected', code: 'unsafe_endpoint' };
       const code =

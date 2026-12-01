@@ -19,12 +19,13 @@ async function acquire(tryLock: () => Promise<boolean>) {
 }
 
 export async function lockDeliveryWrites(tx: Transaction): Promise<void> {
-  await acquire(async () => {
-    const result = await tx.execute<{ locked: boolean }>(
-      sql`select pg_try_advisory_xact_lock(${namespace}, ${key}) as locked`,
-    );
-    return result.rows[0]?.locked === true;
-  });
+  const { rows } = await tx.execute<{ timeout: string }>(
+    sql`select current_setting('lock_timeout') as timeout`,
+  );
+  const previous = rows[0]?.timeout ?? '0';
+  await tx.execute(sql`select set_config('lock_timeout', '12000', true)`);
+  await tx.execute(sql`select pg_advisory_xact_lock(${namespace}, ${key})`);
+  await tx.execute(sql`select set_config('lock_timeout', ${previous}, true)`);
 }
 
 export async function withDeliveryGate<T>(
@@ -34,6 +35,10 @@ export async function withDeliveryGate<T>(
   const client = await pool.connect();
   const gate = { locked: false };
   let discard = false;
+  const onError = () => {
+    discard = true;
+  };
+  client.on('error', onError);
   try {
     await acquire(async () => {
       const result = await client.query<{ locked: boolean }>(
@@ -49,7 +54,7 @@ export async function withDeliveryGate<T>(
     throw error;
   } finally {
     try {
-      if (gate.locked) {
+      if (gate.locked && !discard) {
         const result = await client.query<{ unlocked: boolean }>(
           'select pg_advisory_unlock($1, $2) as unlocked',
           [namespace, key],
@@ -59,6 +64,7 @@ export async function withDeliveryGate<T>(
     } catch {
       discard = true;
     } finally {
+      client.removeListener('error', onError);
       client.release(discard);
     }
   }

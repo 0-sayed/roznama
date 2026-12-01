@@ -16,6 +16,7 @@ function escapeHtml(input: string) {
 }
 
 export function createReminderEmailSender(env: SmtpEnv) {
+  const validFrom = emailAddress.safeParse(env.SMTP_FROM).success;
   return async (
     recipient: string,
     target: Target,
@@ -23,6 +24,7 @@ export function createReminderEmailSender(env: SmtpEnv) {
   ): Promise<ProviderResult> => {
     const to = emailAddress.safeParse(recipient);
     if (!to.success) return { state: 'rejected', code: 'invalid_email' };
+    if (!validFrom) return { state: 'retryable', code: 'smtp_config' };
     const remaining = policy.deadline.getTime() - policy.now.getTime();
     if (remaining <= 0) return { state: 'rejected', code: 'expired' };
     const href = targetHref(policy.origin, target.eventId);
@@ -41,6 +43,7 @@ export function createReminderEmailSender(env: SmtpEnv) {
       try {
         const hash = createHash('sha256').update(policy.id).digest('hex');
         const info = await transport.sendMail({
+          signal,
           from,
           to: to.data,
           subject: target.title,
@@ -69,6 +72,15 @@ export function createReminderEmailSender(env: SmtpEnv) {
       if (typeof response === 'number' && response >= 400)
         return { state: 'retryable', code: 'smtp_temporary' };
       if (!connected) return { state: 'retryable', code: 'smtp_connect' };
+      if (
+        (error instanceof Error &&
+          'timeoutType' in error &&
+          error.timeoutType === 'GREETING_TIMEOUT') ||
+        (signal.aborted &&
+          Number(env.SMTP_PORT) !== 465 &&
+          socket?.bytesRead === 0)
+      )
+        return { state: 'retryable', code: 'smtp_greeting' };
       return { state: 'unknown', code: 'smtp_unacknowledged' };
     } finally {
       socket?.destroy();

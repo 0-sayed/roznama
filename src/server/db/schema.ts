@@ -404,6 +404,7 @@ function deliveryColumns() {
     state: text('state', { enum: deliveryStates }).notNull().default('pending'),
     claimToken: uuid('claim_token'),
     claimExpiresAt: time('claim_expires_at'),
+    preparationFailures: integer('preparation_failures').notNull().default(0),
   };
 }
 
