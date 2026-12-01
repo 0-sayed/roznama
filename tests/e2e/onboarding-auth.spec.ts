@@ -1,38 +1,14 @@
 import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { onboardingCopy as copy } from '../../src/modules/preferences/onboarding-copy';
 import { captureOnboarding } from './onboarding-evidence';
+import { fixture, issue, submitCode } from './calendar-fixtures';
 
 test.use({ trace: 'off' });
 test.setTimeout(60_000);
 
 const email = () => randomUUID() + '@example.test';
-
-async function fixture(origin: string, path: string, input: unknown) {
-  const base = new URL(origin);
-  const evidence =
-    process.env.T001_EVIDENCE_DIR ?? '/tmp/roznama-t001-evidence';
-  const { port, key } = z
-    .object({ port: z.number(), key: z.string() })
-    .parse(
-      JSON.parse(
-        await readFile(
-          join(evidence, 'fixtures-' + base.port + '.json'),
-          'utf8',
-        ),
-      ),
-    );
-  const response = await fetch('http://127.0.0.1:' + String(port) + path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-fixture-key': key },
-    body: JSON.stringify(input),
-  });
-  if (!response.ok) throw new Error('Onboarding fixture request failed');
-  return (await response.json()) as unknown;
-}
 
 async function routeOAuth(
   context: BrowserContext,
@@ -79,27 +55,6 @@ async function openSetup(page: Page) {
   await expect(
     page.getByRole('heading', { name: copy.signin.title }),
   ).toBeVisible();
-}
-
-async function issue(page: Page, address: string) {
-  const input = page.getByRole('textbox', { name: copy.signin.email });
-  await input.fill(address);
-  await page.getByRole('button', { name: copy.signin.sendCode }).click();
-  const code = page.getByRole('textbox', { name: copy.signin.code });
-  await expect(code).toBeFocused();
-  return code;
-}
-
-async function submitCode(page: Page, origin: string, address: string) {
-  const { otp } = z
-    .object({ otp: z.string() })
-    .parse(await fixture(origin, '/smtp/code', { email: address }));
-  await page.getByRole('textbox', { name: copy.signin.code }).fill(otp);
-  await page.getByRole('button', { name: copy.signin.submitCode }).click();
-  await expect(
-    page.getByRole('heading', { name: 'اختيارات روزنامتك' }),
-  ).toBeVisible();
-  expect(page.url()).not.toContain(address);
 }
 
 test('reauthentication keeps the staged setup intent', async ({ page }) => {
