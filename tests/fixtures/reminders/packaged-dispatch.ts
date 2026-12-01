@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -311,11 +311,12 @@ if (
   );
   void (async () => {
     try {
-      await migrate(getDb(url), { migrationsFolder: './drizzle' });
-      const evidence = await runPackagedScenario();
       const directory = process.env.ROZNAMA_T004_EVIDENCE;
       if (directory !== '/tmp/roznama-t004-evidence')
         throw new Error('Invalid fixture evidence directory');
+      await mkdir(directory, { recursive: true, mode: 0o700 });
+      await migrate(getDb(url), { migrationsFolder: './drizzle' });
+      const evidence = await runPackagedScenario();
       await writeFile(
         join(directory, 'packaged-transcript.json'),
         JSON.stringify(evidence, null, 2) + '\n',

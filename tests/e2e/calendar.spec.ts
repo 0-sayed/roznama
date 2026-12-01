@@ -82,10 +82,11 @@ async function openCalendar(
   page: Page,
   baseURL: string,
   scenario: CalendarScenario,
+  choices = browserCalendarChoices(),
 ) {
   fixture = await seedCalendarBrowser(scenario);
   await signInForCalendar(page, { baseURL, email });
-  await setCalendarChoices(email, browserCalendarChoices());
+  await setCalendarChoices(email, choices);
   await page.getByRole('link', { name: 'افتح روزنامتي' }).click();
   await expect(page).toHaveURL(/\/calendar$/);
   expect(riyadhDay(new Date())).toBe(fixture.today);
@@ -519,6 +520,7 @@ test('month view uses Riyadh defaults, dates and the selected agenda', async ({
     page,
     requiredFixture(baseURL),
     'populated',
+    { ...browserCalendarChoices(), effect: [], close: [] },
   );
   await page.getByRole('link', { name: 'الشهر', exact: true }).click();
   const grid = page.getByRole('grid');
@@ -529,24 +531,24 @@ test('month view uses Riyadh defaults, dates and the selected agenda', async ({
   );
   const selected = page.locator('section[data-day="' + today + '"]');
   await expect(selected).toContainText('هـ');
-  await expect(
-    selected
-      .locator('[data-event-type]:not([data-event-type="reminder"])')
-      .evaluateAll((nodes) =>
-        nodes.map((node) => node.getAttribute('data-event-type')),
-      ),
-  ).resolves.toEqual([
+  const expectedEvents = [
     'consultation_close',
     'effective',
     'publication',
     'publication',
     'consultation_open',
     'consultation_open',
-  ]);
+  ];
+  await expect(
+    selected
+      .locator('[data-event-type]:not([data-event-type="reminder"])')
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute('data-event-type')),
+      ),
+  ).resolves.toEqual(expectedEvents);
   const todayCell = page.locator('[data-cell-day="' + today + '"]');
-  const agendaCount = await selected.locator('[data-event-type]').count();
   await expect(todayCell).toHaveAccessibleName(
-    new RegExp('أحداث: ' + agendaCount.toString() + '،'),
+    new RegExp('أحداث: ' + expectedEvents.length.toString() + '،'),
   );
   await expect(todayCell.locator('.calendar-cell-hijri')).toHaveText(/\d+/);
   await capture(page, testInfo, 'month');
