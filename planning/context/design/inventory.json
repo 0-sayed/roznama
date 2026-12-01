@@ -1,0 +1,97 @@
+{
+  "source": "inputs/prototype.html (JUMPS, V, fresh, sheetHtml, and click handlers)",
+  "screens": [
+    {
+      "id": "home",
+      "name": "الصفحة الرئيسية",
+      "elements": ["brand", "hero", "source lead", "dismissible install note", "start action"],
+      "states": ["install note visible", "install note dismissed"],
+      "navigation": {"start": "builder"}
+    },
+    {
+      "id": "builder",
+      "name": "بناء الروزنامة",
+      "elements": ["UQN category options", "Istitlaa sector options", "all rows", "expand controls", "source help", "UQN row help", "event chips", "event help links", "next or save"],
+      "states": ["onboarding or edit", "five rows or expanded", "all or individual selections", "continue enabled or disabled"],
+      "defaults": {"uq": ["لوائح وأنظمة", "قرارات مجلس الوزراء"], "is": ["الصحة", "المال والرقابة"], "events": ["publish", "effect", "open", "close"]},
+      "navigation": {"next": "reminders", "help": "terms", "back": "home", "editBack": "settings", "editSave": "settings"}
+    },
+    {
+      "id": "terms",
+      "name": "وش يعني؟",
+      "kind": "sheet on builder",
+      "elements": ["title", "body", "فهمت"],
+      "states": ["four event explanations", "two source explanations", "ten UQN category explanations"],
+      "navigation": {"dismiss": "builder"}
+    },
+    {
+      "id": "reminders",
+      "name": "التذكيرات",
+      "elements": ["effect lead chips", "closing lead chips", "example note", "next or save"],
+      "states": ["onboarding or edit", "zero or more choices per group"],
+      "leadDays": {"effect": [30, 14, 7, 1], "close": [7, 3, 1]},
+      "defaultLeadDays": {"effect": [7], "close": [3]},
+      "navigation": {"next": "signin", "nextSignedIn": "connect", "back": "builder", "editBack": "settings", "editSave": "settings"}
+    },
+    {
+      "id": "signin",
+      "name": "احفظ روزنامتك",
+      "elements": ["Google button", "email form", "code form", "destination email", "change email"],
+      "states": ["choose provider", "invalid email", "code entry", "code length error", "success toast"],
+      "navigation": {"back": "reminders", "googleSuccess": "connect", "codeSuccess": "connect", "changeEmail": "signin"}
+    },
+    {
+      "id": "connect",
+      "name": "تفعيل الإشعارات",
+      "elements": ["ready heading", "two setup steps", "permission action", "email alternative", "installation note", "open calendar"],
+      "states": ["channel unselected", "simulated Home Screen step complete", "permission allowed or denied", "email selected", "continue without channel"],
+      "navigation": {"push": "permission", "open": "calendar"}
+    },
+    {
+      "id": "calendar",
+      "name": "روزنامتي",
+      "elements": ["settings button", "sync strip", "list or month switch", "upcoming and recent tabs", "date groups", "event cards", "month arrows", "dual-date grid", "selected-day list", "notification banner"],
+      "states": ["upcoming list by default", "30-day history", "empty tab", "month view", "today and selected day", "empty selected day", "both lists empty"],
+      "navigation": {"settings": "settings", "event": "detail", "reminder": "detail", "banner": "detail", "bothListsEmpty": "empty"}
+    },
+    {
+      "id": "detail",
+      "name": "تفاصيل الحدث",
+      "elements": ["type badge", "title", "Gregorian and Hijri dates", "relative date and all-day label", "source and category or sector", "conditional entity", "conditional clause or consultation window", "conditional reminder dates", "disclaimer", "official action"],
+      "states": ["publication with known or unknown effect", "effective date with basis", "consultation opening or closing", "missing event returns to calendar"],
+      "navigation": {"back": "calendar", "source": "official decision or project (simulated in prototype)"}
+    },
+    {
+      "id": "settings",
+      "name": "تعديل الاختيارات",
+      "elements": ["selection summaries", "reminder summary", "channel", "read-only email", "push test", "calendar subscription", "delete"],
+      "states": ["push, email, or off", "push test visible when push active"],
+      "navigation": {"back": "calendar", "editChoices": "builder", "editReminders": "reminders", "editChannel": "channel", "subscribe": "subscription", "delete": "deletion"}
+    },
+    {
+      "id": "empty",
+      "name": "ما فيه أحداث بعد",
+      "kind": "calendar state",
+      "elements": ["sync strip", "empty headline and reassurance", "widen action"],
+      "states": ["empty upcoming and recent lists", "forced empty in walkthrough"],
+      "navigation": {"settings": "settings", "widen": "builder"}
+    }
+  ],
+  "overlays": {
+    "permission": {"from": ["connect", "channel"], "kind": "simulated alert", "elements": ["title", "permission rationale", "allow", "deny"], "states": ["allow enables push", "deny offers guidance and email"], "dismissal": "return to the underlying screen"},
+    "channel": {"from": ["settings"], "kind": "sheet", "elements": ["push", "email", "off", "close"], "states": ["current channel selected", "new push choice opens permission"]},
+    "subscription": {"from": ["settings"], "kind": "sheet", "elements": ["webcal URL", "add to Apple", "copy for Google or Outlook", "rotate URL"], "states": ["copied", "selected for manual copy", "rotated", "simulated Apple handoff"]},
+    "deletion": {"from": ["settings"], "kind": "sheet", "elements": ["confirmation", "delete", "cancel"], "navigation": {"confirm": "home", "cancel": "settings"}},
+    "banner": {"from": ["calendar", "settings"], "kind": "simulated notification", "elements": ["brand", "time", "message"], "navigation": {"tap": "detail"}}
+  },
+  "flows": [
+    {"id": "onboarding", "path": ["home", "builder", "reminders", "signin", "connect", "calendar"]},
+    {"id": "explain-selection", "path": ["builder", "terms", "builder"]},
+    {"id": "open-detail", "path": ["calendar", "detail", "calendar"], "entry": ["event card", "reminder card opens parent event", "banner"]},
+    {"id": "edit-choices", "path": ["calendar", "settings", "builder", "settings"]},
+    {"id": "edit-reminders", "path": ["settings", "reminders", "settings"]},
+    {"id": "widen-empty", "path": ["empty", "builder", "settings", "calendar"]},
+    {"id": "delete-calendar", "path": ["settings", "deletion", "home"]}
+  ],
+  "walkthroughOnly": ["jump guide and reset", "phone bezel and status bar", "sample records", "fixed sync text", "simulated sign-in and permission", "simulated official and Apple actions"]
+}

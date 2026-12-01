@@ -1,0 +1,18 @@
+flowchart TD
+  T000["T000 Project bootstrap"]
+  T001["T001 Account onboarding and choices"]
+  T002["T002 Official source ingestion"]
+  T003["T003 Calendar and event details"]
+  T004["T004 Reminders and delivery"]
+  T005["T005 Settings and account lifecycle"]
+  T006["T006 Admin and pilot operations"]
+  T000 --> T001
+  T001 --> T002
+  T002 --> T003
+  T003 --> T004
+  T004 --> T005
+  T005 --> T006
+  classDef pending fill:#E5E7EB,stroke:#6B7280,color:#111827
+  classDef done fill:#DCFCE7,stroke:#16A34A,color:#14532D
+  class T000 done
+  class T001,T002,T003,T004,T005,T006 pending

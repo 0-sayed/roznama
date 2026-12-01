@@ -1,0 +1,812 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>روزنامة الأنظمة السعودية</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: a calm green-and-white phone prototype beside a slim guide panel; full-width app on phones. */
+:root {
+  --page: #EEF3F0;
+  --surface: #FDFEFC;
+  --surface-2: #EEF4F0;
+  --ink: #14302A;
+  --muted: #55685F;
+  --line: #D5E2DA;
+  --accent: #17734B;
+  --on-accent: #F2F7F4;
+  --deep: #0F4D3F;
+  --on-deep: #F2F7F4;
+  --chip: #DCEDE3;
+  --chip-ink: #0F4D3F;
+  --bezel: #14302A;
+  --shade: rgba(20, 48, 42, 0.16);
+  --scrim: rgba(12, 30, 25, 0.42);
+  --display: 'Readex Pro', 'IBM Plex Sans Arabic', Tahoma, sans-serif;
+  --text: 'IBM Plex Sans Arabic', Tahoma, 'Segoe UI', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #0A1411; --surface: #101C18; --surface-2: #162721; --ink: #E4EEE9; --muted: #9DB3A9;
+    --line: #26392F; --accent: #4CB383; --on-accent: #06140F; --deep: #1E5C47; --on-deep: #EAF3EE;
+    --chip: #1B3A2D; --chip-ink: #BFE3CF; --bezel: #2B3D36; --shade: rgba(0,0,0,.5); --scrim: rgba(0,0,0,.6);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page: #0A1411; --surface: #101C18; --surface-2: #162721; --ink: #E4EEE9; --muted: #9DB3A9;
+  --line: #26392F; --accent: #4CB383; --on-accent: #06140F; --deep: #1E5C47; --on-deep: #EAF3EE;
+  --chip: #1B3A2D; --chip-ink: #BFE3CF; --bezel: #2B3D36; --shade: rgba(0,0,0,.5); --scrim: rgba(0,0,0,.6);
+  color-scheme: dark;
+}
+
+html, body { height: 100%; }
+body {
+  background: var(--page); color: var(--ink); font-family: var(--text); direction: rtl;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  box-sizing: border-box;
+}
+* { box-sizing: border-box; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+
+.stage { min-height: 100%; display: flex; align-items: center; justify-content: center; gap: 48px; padding-block: 24px; }
+
+/* guide panel */
+.guide { width: 300px; display: flex; flex-direction: column; gap: 18px; }
+.guide h1 { font-family: var(--display); font-size: 26px; line-height: 1.35; margin: 0; text-wrap: balance; }
+.guide .tag { font-size: 13px; font-weight: 600; color: var(--accent); }
+.guide p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.7; }
+.jump { display: flex; flex-direction: column; gap: 4px; }
+.jump button { display: flex; gap: 10px; align-items: center; text-align: right; background: none; border: 0; padding: 8px 10px; border-radius: 10px; font-size: 14px; color: var(--ink); }
+.jump button .n { width: 24px; height: 24px; flex: none; border-radius: 12px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 600; display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+.jump button[aria-current="true"] { background: var(--surface); box-shadow: 0 1px 0 var(--line); font-weight: 600; }
+.jump button[aria-current="true"] .n { background: var(--accent); color: var(--on-accent); }
+.reset { align-self: flex-start; background: none; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; font-size: 13px; color: var(--muted); }
+
+/* phone */
+.phone { position: relative; width: 390px; height: min(844px, calc(100vh - 48px)); min-height: 620px; background: var(--surface); border: 12px solid var(--bezel); border-radius: 56px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 30px 60px -20px var(--shade); }
+.status { height: 46px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 26px; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; direction: ltr; }
+.island { width: 110px; height: 30px; border-radius: 16px; background: var(--bezel); }
+.status .sig { display: flex; gap: 4px; align-items: flex-end; }
+.status .sig i { width: 4px; background: var(--ink); border-radius: 1px; display: block; }
+.scr { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+.bar { flex: none; padding: 12px 20px 22px; border-top: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
+.bar:empty { display: none; }
+
+.hdr { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.hdr h2 { font-family: var(--display); font-size: 17px; font-weight: 600; margin: 0; flex: 1; }
+.icon-btn { width: 40px; height: 40px; border-radius: 20px; border: 0; background: var(--surface-2); display: grid; place-items: center; flex: none; }
+.icon-btn svg { width: 20px; height: 20px; stroke: var(--ink); fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.h-big { font-family: var(--display); font-size: 28px; font-weight: 600; line-height: 1.35; margin: 0; text-wrap: balance; }
+.h-mid { font-family: var(--display); font-size: 22px; font-weight: 600; line-height: 1.4; margin: 0; }
+.lead { font-size: 15px; line-height: 1.75; color: var(--muted); margin: 0; }
+.small { font-size: 13px; line-height: 1.6; color: var(--muted); margin: 0; }
+.center { text-align: center; }
+
+.btn { border: 0; border-radius: 16px; padding: 15px 18px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 16px; width: 100%; }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn-2 { border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 16px; padding: 13px 18px; font-weight: 600; font-size: 15px; width: 100%; }
+.link { background: none; border: 0; color: var(--accent); font-weight: 600; font-size: 14px; padding: 6px; }
+.note { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; font-size: 13.5px; line-height: 1.7; color: var(--ink); display: flex; gap: 10px; align-items: flex-start; }
+.note .x { margin-inline-start: auto; background: none; border: 0; color: var(--muted); font-size: 18px; line-height: 1; padding: 0 4px; }
+
+.brand { display: flex; gap: 10px; align-items: center; font-weight: 600; color: var(--deep); font-size: 15px; }
+:root[data-theme="dark"] .brand { color: var(--chip-ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .brand { color: var(--chip-ink); } }
+.logo { width: 34px; height: 34px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; }
+.logo svg { width: 20px; height: 20px; stroke: var(--on-accent); fill: none; stroke-width: 2; }
+
+/* builder */
+.sec { display: flex; flex-direction: column; gap: 8px; }
+.sec-h { display: flex; align-items: center; gap: 8px; }
+.sec-h .t { flex: 1; }
+.sec-h .t b { display: block; font-size: 15px; }
+.sec-h .t span { font-size: 12.5px; color: var(--muted); }
+.q { width: 28px; height: 28px; border-radius: 14px; border: 0; background: var(--chip); color: var(--chip-ink); font-weight: 700; font-size: 15px; flex: none; display: grid; place-items: center; }
+.opts { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.opt { display: flex; align-items: center; gap: 12px; padding: 11px 14px; background: var(--surface); border: 0; border-top: 1px solid var(--line); text-align: right; font-size: 14.5px; line-height: 1.5; width: 100%; }
+.opt:first-child { border-top: 0; }
+.opt .box { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--line); flex: none; display: grid; place-items: center; }
+.opt[aria-pressed="true"] .box { background: var(--accent); border-color: var(--accent); }
+.opt .box svg { width: 14px; height: 14px; stroke: var(--on-accent); fill: none; stroke-width: 3; opacity: 0; }
+.opt[aria-pressed="true"] .box svg { opacity: 1; }
+.opt .lbl { flex: 1; }
+.opt .qi { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 10px; width: 22px; height: 22px; display: grid; place-items: center; flex: none; }
+.opt.all .lbl { font-weight: 600; }
+.more { background: var(--surface-2); border: 0; border-top: 1px solid var(--line); padding: 10px; font-size: 13.5px; font-weight: 600; color: var(--accent); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 8px 14px; font-size: 14px; }
+.chip svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 3; display: none; }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.chip[aria-pressed="true"] svg { display: block; }
+.warn { font-size: 13px; color: var(--muted); text-align: center; margin: 0; }
+
+/* sign-in */
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
+.field input { font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 13px 14px; }
+.field input:focus { outline: none; border-color: var(--accent); }
+.code { direction: ltr; text-align: center; letter-spacing: 10px; font-variant-numeric: tabular-nums; }
+
+/* connect */
+.done { width: 64px; height: 64px; border-radius: 32px; background: var(--chip); display: grid; place-items: center; }
+.done svg { width: 32px; height: 32px; stroke: var(--accent); fill: none; stroke-width: 2.5; }
+.urlbox { direction: ltr; font-size: 12.5px; color: var(--muted); background: var(--surface-2); border-radius: 12px; padding: 10px 12px; word-break: break-all; text-align: left; user-select: all; }
+
+/* calendar */
+.seg { display: flex; background: var(--surface-2); border-radius: 12px; padding: 3px; }
+.seg button { flex: 1; border: 0; background: none; border-radius: 10px; padding: 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px var(--shade); }
+.day { display: flex; flex-direction: column; gap: 8px; }
+.day-h { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.day-h b { font-size: 14px; }
+.day-h span { font-size: 12.5px; color: var(--muted); }
+.day-h .rel { margin-inline-start: auto; font-size: 12px; font-weight: 600; color: var(--accent); }
+.ev { display: flex; flex-direction: column; gap: 6px; text-align: right; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 12px 14px; width: 100%; }
+.ev .ttl { font-size: 14.5px; font-weight: 600; line-height: 1.55; }
+.ev .meta { font-size: 12.5px; color: var(--muted); }
+.ev.rem { background: var(--surface-2); border-style: dashed; }
+.ev.rem .ttl { font-weight: 500; }
+.pill { align-self: flex-start; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 3px 10px; }
+.t-publish { background: var(--chip); color: var(--chip-ink); }
+.t-effect { background: var(--deep); color: var(--on-deep); }
+.t-open { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.t-close { background: var(--accent); color: var(--on-accent); }
+.t-reminder { background: var(--surface); color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.sync { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.sync i { width: 8px; height: 8px; border-radius: 4px; background: var(--accent); display: block; }
+
+/* detail + settings rows */
+.rows { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.row { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-top: 1px solid var(--line); }
+.row:first-child { border-top: 0; }
+.row .k { font-size: 12.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+.row .k .link { margin-inline-start: auto; padding: 0; font-size: 13px; }
+.row .v { font-size: 14.5px; line-height: 1.65; }
+.quote { font-size: 14px; line-height: 1.7; background: var(--surface-2); border-radius: 12px; padding: 10px 12px; }
+.danger { background: none; border: 0; color: var(--muted); font-size: 14px; padding: 8px; text-decoration: underline; text-underline-offset: 4px; }
+
+/* empty */
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 20px 6px; }
+
+/* sheet + toast */
+.scrim { position: absolute; inset: 0; background: var(--scrim); display: flex; align-items: flex-end; z-index: 20; }
+.sheet { width: 100%; background: var(--surface); border-radius: 26px 26px 0 0; padding: 12px 22px 28px; display: flex; flex-direction: column; gap: 12px; max-height: 80%; overflow-y: auto; }
+.handle { align-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--line); }
+.sheet h3 { font-family: var(--display); font-size: 19px; margin: 0; }
+.sheet p { margin: 0; font-size: 15px; line-height: 1.8; }
+.toast { position: absolute; left: 16px; right: 16px; bottom: 96px; background: var(--ink); color: var(--surface); padding: 12px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.6; z-index: 30; box-shadow: 0 10px 24px var(--shade); }
+.demo { font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 3px 10px; align-self: flex-start; }
+
+/* notifications step, permission alert, month view, banner */
+.steps2 { display: flex; flex-direction: column; gap: 8px; }
+.st { display: flex; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; font-size: 14px; line-height: 1.55; }
+.st .num { width: 26px; height: 26px; border-radius: 13px; background: var(--surface-2); color: var(--muted); font-weight: 700; font-size: 13px; display: grid; place-items: center; flex: none; }
+.st.ok .num { background: var(--accent); color: var(--on-accent); }
+.alert-wrap { position: absolute; inset: 0; background: var(--scrim); display: grid; place-items: center; z-index: 25; }
+.alert { width: 272px; background: var(--surface); border-radius: 16px; overflow: hidden; text-align: center; box-shadow: 0 20px 40px var(--shade); }
+.alert .t { padding: 18px 16px 4px; font-size: 16px; font-weight: 700; line-height: 1.5; }
+.alert .m { padding: 0 16px 16px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.alert .bs { display: flex; border-top: 1px solid var(--line); }
+.alert .bs button { flex: 1; border: 0; background: none; padding: 12px; font-size: 15px; color: var(--accent); }
+.alert .bs button + button { border-right: 1px solid var(--line); font-weight: 700; }
+.month-h { display: flex; align-items: center; gap: 8px; }
+.month-h b { flex: 1; text-align: center; font-size: 16px; }
+.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; text-align: center; }
+.grid .wd { font-size: 11px; color: var(--muted); padding-bottom: 4px; }
+.cell { border: 0; background: none; border-radius: 12px; padding: 6px 0 5px; display: flex; flex-direction: column; align-items: center; gap: 1px; min-height: 52px; }
+.cell .g { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cell .h { font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cell .dots { display: flex; gap: 2px; height: 6px; }
+.cell .dots i { width: 5px; height: 5px; border-radius: 3px; background: var(--accent); display: block; }
+.cell.out { visibility: hidden; }
+.cell.today .g { color: var(--accent); }
+.cell[aria-pressed="true"] { background: var(--accent); }
+.cell[aria-pressed="true"] .g, .cell[aria-pressed="true"] .h { color: var(--on-accent); }
+.cell[aria-pressed="true"] .dots i { background: var(--on-accent); }
+.nbanner { position: absolute; left: 10px; right: 10px; top: 52px; z-index: 28; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 12px 14px; display: flex; gap: 11px; text-align: right; box-shadow: 0 14px 30px var(--shade); }
+.nbanner .ap { width: 36px; height: 36px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; flex: none; }
+.nbanner .hh { display: flex; font-size: 12px; font-weight: 700; }
+.nbanner .hh span { margin-inline-start: auto; font-weight: 400; color: var(--muted); }
+.nbanner .tx { font-size: 13.5px; line-height: 1.55; margin-top: 2px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .scr > * { animation: in .28s ease-out both; }
+  .sheet { animation: up .24s ease-out both; }
+  .nbanner { animation: drop .35s ease-out both; }
+  @keyframes drop { from { opacity: .001; transform: translateY(-30px); } to { opacity: 1; transform: none; } }
+  @keyframes in { from { opacity: .001; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes up { from { transform: translateY(40px); } to { transform: none; } }
+}
+
+@media (max-width: 820px) {
+  .stage { flex-direction: column; align-items: stretch; gap: 12px; height: 100%; padding-block: 12px; }
+  .guide { width: auto; gap: 10px; }
+  .guide h1 { font-size: 18px; }
+  .guide p, .guide .reset { display: none; }
+  .jump { flex-direction: row; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+  .jump button { flex: none; background: var(--surface); padding: 6px 10px 6px 12px; font-size: 13px; }
+  .phone { width: 100%; height: auto; flex: 1; min-height: 0; border-width: 0; border-radius: 24px; }
+  .status { display: none; }
+  .scr { padding-top: 14px; }
+  .nbanner { top: 10px; }
+}
+</style>
+
+<div class="stage">
+  <aside class="guide" aria-label="دليل النسخة التجريبية">
+    <span class="tag">نسخة تجريبية · بيانات افتراضية</span>
+    <h1>روزنامة الأنظمة السعودية</h1>
+    <p>جرّب المسار كامل: اختر اهتماماتك، اضبط التذكيرات، سجّل، وفعّل الإشعارات، ثم تصفّح روزنامتك. كل الأنظمة والمشاريع هنا أمثلة، ومعلّمة بكلمة «مثال».</p>
+    <nav class="jump" id="jump" aria-label="الشاشات"></nav>
+    <button class="reset" data-a="reset">ابدأ من جديد</button>
+  </aside>
+
+  <div class="phone" id="phone">
+    <div class="status" aria-hidden="true"><span id="clock">9:41</span><span class="island"></span><span class="sig"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i></span></div>
+    <main class="scr" id="scr"></main>
+    <div class="bar" id="bar"></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  // ---------- dates ----------
+  const T0 = new Date(); T0.setHours(12, 0, 0, 0);
+  const DAY = 86400000;
+  const addDays = (d, n) => new Date(d.getTime() + n * DAY);
+  const diffDays = (a, b) => Math.round((a - b) / DAY);
+  function fmt(loc, opt) { try { return new Intl.DateTimeFormat(loc, opt); } catch (e) { return new Intl.DateTimeFormat('ar', opt); } }
+  const fDay = fmt('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
+  const fFull = fmt('ar-SA-u-ca-gregory-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const fHij = fmt('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
+  const fMon = fmt('ar-SA-u-ca-gregory-nu-latn', { month: 'long', year: 'numeric' });
+  function rel(d) {
+    const n = diffDays(d, T0);
+    if (n === 0) return 'اليوم';
+    if (n === 1) return 'بكرة';
+    if (n === -1) return 'أمس';
+    if (n > 1) return n <= 10 ? 'بعد ' + n + ' أيام' : 'بعد ' + n + ' يوم';
+    return -n <= 10 ? 'قبل ' + (-n) + ' أيام' : 'قبل ' + (-n) + ' يوم';
+  }
+  function remLabel(n, kind) {
+    if (n === 1) return kind === 'close' ? '24 ساعة' : 'يوم واحد';
+    return n <= 10 ? n + ' أيام' : n + ' يوم';
+  }
+
+  // ---------- source categories ----------
+  const UQ = ['لوائح وأنظمة', 'مراسيم ملكية', 'أوامر ملكية', 'قرارات مجلس الوزراء', 'قرارات وزارية', 'هيئات', 'هيئة الخبراء بمجلس الوزراء', 'الديوان الملكي', 'اتفاقيات', 'مذكرات تفاهم'];
+  const IS = ['التجارة والاقتصاد والاستثمار', 'المال والرقابة', 'العمل والرعاية الاجتماعية', 'الصحة', 'التعليم والعلوم', 'السلطة القضائية وحقوق الإنسان', 'الأمن الداخلي والأحوال المدنية والأنظمة الجنائية', 'الخدمات البلدية والتخطيط والتطوير الحضري', 'المواصلات والاتصالات', 'الطاقة والصناعة والتعدين', 'البيئة والزراعة والمياه والثروات الحية', 'الإعلام والثقافة والنشر', 'السياحة والآثار', 'الحج والشؤون الإسلامية والأوقاف', 'الشباب والرياضة', 'الهيئات الملكية', 'الخدمة العسكرية', 'قطاعات أخرى'];
+  const EV = [
+    { k: 'publish', label: 'النشر', src: 'أم القرى' },
+    { k: 'effect', label: 'النفاذ', src: 'أم القرى' },
+    { k: 'open', label: 'طرح مشروع', src: 'استطلاع' },
+    { k: 'close', label: 'انتهاء الاستطلاع', src: 'استطلاع' }
+  ];
+  const TYPE_LABEL = { publish: 'نشر', effect: 'نفاذ', open: 'طرح للاستطلاع', close: 'انتهاء الاستطلاع', reminder: 'تذكير' };
+  const NOTIF_LABEL = { push: 'إشعارات الجوال', email: 'البريد الإلكتروني', off: 'بدون تذكير' };
+
+  const TERMS = {
+    publish: ['وش يعني «النشر»؟', 'اليوم اللي يُنشر فيه النظام أو اللائحة أو القرار رسمياً في جريدة أم القرى.'],
+    effect: ['وش يعني «النفاذ»؟', 'اليوم اللي يبدأ فيه العمل بالنظام فعلاً. ممكن يكون نفس يوم النشر، وممكن بعده بمدة يحددها النص، مثل: «يُعمل به بعد مضي (180) يوماً من تاريخ نشره».'],
+    open: ['وش يعني «طرح مشروع»؟', 'اليوم اللي تعرض فيه جهة حكومية مشروع نظام أو لائحة على منصة استطلاع، عشان الناس يقدّمون مرئياتهم عليه.'],
+    close: ['وش يعني «انتهاء الاستطلاع»؟', 'آخر يوم تقدر تشارك فيه برأيك على المشروع في منصة استطلاع.'],
+    uq: ['تصنيفات أم القرى', 'هذي نفس الأقسام اللي تنشر تحتها جريدة أم القرى قراراتها. تختار منها نوع الإصدار اللي يهمك.'],
+    is: ['قطاعات استطلاع', 'هذي نفس القطاعات اللي تصنّف بها منصة استطلاع مشاريعها. تختار منها القطاع اللي يهمك.'],
+    'لوائح وأنظمة': ['لوائح وأنظمة', 'الأنظمة واللوائح الجديدة أو تعديلاتها، كما تنشرها أم القرى تحت هذا القسم.'],
+    'مراسيم ملكية': ['مراسيم ملكية', 'المراسيم الملكية المنشورة، ومنها اللي تصدر بها الأنظمة والاتفاقيات وتعديلاتها.'],
+    'أوامر ملكية': ['أوامر ملكية', 'الأوامر الملكية المنشورة في أم القرى.'],
+    'قرارات مجلس الوزراء': ['قرارات مجلس الوزراء', 'القرارات اللي يصدرها مجلس الوزراء وتنشر في أم القرى.'],
+    'قرارات وزارية': ['قرارات وزارية', 'القرارات اللي تصدرها الوزارات في مجالاتها، مثل الاشتراطات والإجراءات.'],
+    'هيئات': ['هيئات', 'ما تنشره الهيئات الحكومية في أم القرى من قرارات وتنظيمات.'],
+    'هيئة الخبراء بمجلس الوزراء': ['هيئة الخبراء بمجلس الوزراء', 'ما تنشره هيئة الخبراء بمجلس الوزراء في أم القرى.'],
+    'الديوان الملكي': ['الديوان الملكي', 'ما ينشره الديوان الملكي في أم القرى.'],
+    'اتفاقيات': ['اتفاقيات', 'الاتفاقيات المنشورة في أم القرى.'],
+    'مذكرات تفاهم': ['مذكرات تفاهم', 'مذكرات التفاهم المنشورة في أم القرى.']
+  };
+
+  // ---------- example records (offsets in days from today) ----------
+  const REC = [
+    { id: 'u1', src: 'uq', cat: 'لوائح وأنظمة', title: 'نظام حماية المستهلك (مثال)', entity: 'وزارة التجارة', pub: -3, eff: 90, basis: 'يُعمل به بعد مضي (90) يوماً من تاريخ نشره' },
+    { id: 'u2', src: 'uq', cat: 'لوائح وأنظمة', title: 'اللائحة التنفيذية لنظام العمل عن بُعد (مثال)', entity: 'وزارة الموارد البشرية والتنمية الاجتماعية', pub: -10, eff: 0, basis: 'يُعمل بها من تاريخ نشرها' },
+    { id: 'u3', src: 'uq', cat: 'قرارات مجلس الوزراء', title: 'قرار بشأن تنظيم المنصات الرقمية (مثال)', entity: 'مجلس الوزراء', pub: 4, eff: null, basis: '' },
+    { id: 'u4', src: 'uq', cat: 'مراسيم ملكية', title: 'مرسوم ملكي بالموافقة على تعديل نظام التحكيم (مثال)', entity: '', pub: 11, eff: 120, basis: 'يُعمل به بعد مضي (120) يوماً من تاريخ نشره' },
+    { id: 'u5', src: 'uq', cat: 'قرارات وزارية', title: 'قرار باشتراطات المنشآت الصحية الخاصة (مثال)', entity: 'وزارة الصحة', pub: 18, eff: 30, basis: 'يُعمل به بعد مضي (30) يوماً من تاريخ نشره' },
+    { id: 'u6', src: 'uq', cat: 'اتفاقيات', title: 'اتفاقية تعاون جمركي (مثال)', entity: '', pub: 3, eff: null, basis: '' },
+    { id: 'u7', src: 'uq', cat: 'هيئات', title: 'قواعد تنظيم الإعلانات الرقمية (مثال)', entity: 'الهيئة العامة لتنظيم الإعلام', pub: -1, eff: 60, basis: 'يُعمل بها بعد مضي (60) يوماً من تاريخ نشرها' },
+    { id: 'u8', src: 'uq', cat: 'لوائح وأنظمة', title: 'تعديل نظام المعاملات الإلكترونية (مثال)', entity: 'هيئة الاتصالات والفضاء والتقنية', pub: 6, eff: 8, basis: 'يُعمل به بعد مضي (8) أيام من تاريخ نشره' },
+    { id: 's1', src: 'is', cat: 'الصحة', title: 'مشروع لائحة تنظيم العيادات الافتراضية (مثال)', entity: 'وزارة الصحة', start: -7, end: 8 },
+    { id: 's2', src: 'is', cat: 'المال والرقابة', title: 'مشروع قواعد التمويل الجماعي (مثال)', entity: 'هيئة السوق المالية', start: -1, end: 29 },
+    { id: 's3', src: 'is', cat: 'الأمن الداخلي والأحوال المدنية والأنظمة الجنائية', title: 'مشروع تعديل نظام المرور (مثال)', entity: 'وزارة الداخلية', start: -13, end: 2 },
+    { id: 's4', src: 'is', cat: 'التعليم والعلوم', title: 'مشروع سياسة التعليم الإلكتروني (مثال)', entity: 'وزارة التعليم', start: 1, end: 31 },
+    { id: 's5', src: 'is', cat: 'العمل والرعاية الاجتماعية', title: 'مشروع ضوابط العمل المرن (مثال)', entity: 'وزارة الموارد البشرية والتنمية الاجتماعية', start: -5, end: 10 },
+    { id: 's6', src: 'is', cat: 'التجارة والاقتصاد والاستثمار', title: 'مشروع نظام التجارة الرقمية (مثال)', entity: 'وزارة التجارة', start: -3, end: 27 },
+    { id: 's7', src: 'is', cat: 'الخدمات البلدية والتخطيط والتطوير الحضري', title: 'مشروع اشتراطات المباني الخضراء (مثال)', entity: 'أمانة منطقة الرياض', start: 8, end: 38 },
+    { id: 's8', src: 'is', cat: 'الصحة', title: 'مشروع دليل حماية البيانات الصحية (مثال)', entity: 'المجلس الصحي السعودي', start: 12, end: 42 },
+    { id: 's9', src: 'is', cat: 'المال والرقابة', title: 'مشروع ضوابط المدفوعات الرقمية (مثال)', entity: 'البنك المركزي السعودي', start: -20, end: -2 }
+  ];
+
+  // ---------- state ----------
+  function fresh() {
+    return {
+      screen: 'home',
+      sel: { uq: { all: false, set: new Set(['لوائح وأنظمة', 'قرارات مجلس الوزراء']) }, is: { all: false, set: new Set(['الصحة', 'المال والرقابة']) }, ev: new Set(['publish', 'effect', 'open', 'close']) },
+      rem: { effect: new Set([7]), close: new Set([3]) },
+      expand: { uq: false, is: false },
+      user: null, signStep: 'choose', email: '', code: '',
+      tab: 'up', view: 'list', month: null, selDay: null, notif: null, banner: null, bannerShown: false,
+      detail: null, edit: null, forceEmpty: false, tip: true, token: 'k7f3a9c2', sheet: null, toast: null
+    };
+  }
+  let S = fresh();
+
+  const inSel = (src, cat) => S.sel[src].all || S.sel[src].set.has(cat);
+  const hasCats = () => S.sel.uq.all || S.sel.uq.set.size || S.sel.is.all || S.sel.is.set.size;
+
+  function events() {
+    const out = [];
+    for (const r of REC) {
+      if (!inSel(r.src, r.cat)) continue;
+      if (r.src === 'uq') {
+        const pd = addDays(T0, r.pub);
+        if (S.sel.ev.has('publish')) out.push({ id: r.id + '-publish', r, type: 'publish', date: pd });
+        if (r.eff !== null && S.sel.ev.has('effect')) {
+          const d = addDays(pd, r.eff);
+          out.push({ id: r.id + '-effect', r, type: 'effect', date: d });
+          for (const n of S.rem.effect) { const rd = addDays(d, -n); if (rd >= T0) out.push({ id: r.id + '-effect-r' + n, r, type: 'reminder', of: 'effect', n, parent: r.id + '-effect', date: rd }); }
+        }
+      } else {
+        if (S.sel.ev.has('open')) out.push({ id: r.id + '-open', r, type: 'open', date: addDays(T0, r.start) });
+        if (S.sel.ev.has('close')) {
+          const d = addDays(T0, r.end);
+          out.push({ id: r.id + '-close', r, type: 'close', date: d });
+          for (const n of S.rem.close) { const rd = addDays(d, -n); if (rd >= T0) out.push({ id: r.id + '-close-r' + n, r, type: 'reminder', of: 'close', n, parent: r.id + '-close', date: rd }); }
+        }
+      }
+    }
+    const order = { reminder: 0, close: 1, effect: 2, publish: 3, open: 4 };
+    return out.sort((a, b) => a.date - b.date || order[a.type] - order[b.type]);
+  }
+  const findEvent = id => {
+    const all = events();
+    let e = all.find(x => x.id === id);
+    if (e) return e;
+    // event may be filtered out after edits: rebuild from records
+    const [rid, type] = id.split('-');
+    const r = REC.find(x => x.id === rid);
+    if (!r) return null;
+    const date = r.src === 'uq' ? addDays(T0, r.pub + (type === 'effect' ? r.eff : 0)) : addDays(T0, type === 'open' ? r.start : r.end);
+    return { id, r, type, date };
+  };
+
+  // ---------- helpers ----------
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+  const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+  const CAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+  const hdr = (title, back, extra) => '<div class="hdr">' + (back ? '<button class="icon-btn" data-a="go" data-to="' + back + '" aria-label="رجوع">' + BACK + '</button>' : '') + '<h2>' + title + '</h2>' + (extra || '') + '</div>';
+
+  function summary(src, list) {
+    const s = S.sel[src];
+    if (s.all) return 'الكل';
+    if (!s.set.size) return 'ما اخترت شي';
+    const arr = list.filter(x => s.set.has(x));
+    return arr.length > 2 ? arr.slice(0, 2).join('، ') + ' و' + (arr.length - 2) + ' غيرها' : arr.join('، ');
+  }
+  const remSummary = () => {
+    const e = [...S.rem.effect].sort((a, b) => b - a).map(n => remLabel(n, 'effect'));
+    const c = [...S.rem.close].sort((a, b) => b - a).map(n => remLabel(n, 'close'));
+    return 'قبل النفاذ: ' + (e.join('، ') || 'بدون') + ' · قبل نهاية الاستطلاع: ' + (c.join('، ') || 'بدون');
+  };
+
+  // ---------- screens ----------
+  const V = {};
+
+  V.home = () => ({
+    body:
+      '<div class="brand"><span class="logo">' + CAL.replace('aria-hidden="true"', 'aria-hidden="true"') + '</span>روزنامة الأنظمة</div>' +
+      '<div style="height:28px"></div>' +
+      '<h1 class="h-big">كل جديد في الأنظمة، في روزنامتك.</h1>' +
+      '<p class="lead">تابع ما ينشر في أم القرى وما يُطرح في منصة استطلاع، بدون ما تدوّر عليه. اختار مرة، والباقي علينا.</p>' +
+      (S.tip ? '<div class="note"><span>أضف التطبيق لشاشتك: اضغط «مشاركة» ثم «إضافة إلى الشاشة الرئيسية».</span><button class="x" data-a="tip" aria-label="إخفاء التلميح">×</button></div>' : '') +
+      '<span class="demo">نسخة تجريبية · كل البيانات أمثلة</span>',
+    bar: '<button class="btn" data-a="go" data-to="builder">سوّ روزنامتي</button><p class="small center">مجانية، وتبدأ بدون تسجيل</p>'
+  });
+
+  function optList(src, list) {
+    const s = S.sel[src];
+    const show = S.expand[src] ? list : list.slice(0, 5);
+    let h = '<div class="opts">';
+    h += '<button class="opt all" data-a="all" data-src="' + src + '" aria-pressed="' + s.all + '"><span class="box">' + CHECK + '</span><span class="lbl">الكل</span></button>';
+    for (const c of show) {
+      const on = !s.all && s.set.has(c);
+      h += '<button class="opt" data-a="pick" data-src="' + src + '" data-v="' + esc(c) + '" aria-pressed="' + on + '"><span class="box">' + CHECK + '</span><span class="lbl">' + esc(c) + '</span>' + (TERMS[c] ? '<span class="qi" data-a="term" data-k="' + esc(c) + '" role="button" aria-label="وش يعني ' + esc(c) + '؟">؟</span>' : '') + '</button>';
+    }
+    if (list.length > 5) h += '<button class="more" data-a="more" data-src="' + src + '">' + (S.expand[src] ? 'عرض أقل' : 'عرض الكل (' + list.length + ')') + '</button>';
+    return h + '</div>';
+  }
+
+  V.builder = () => {
+    const ok = hasCats() && S.sel.ev.size;
+    let chips = '';
+    for (const e of EV) chips += '<button class="chip" data-a="ev" data-v="' + e.k + '" aria-pressed="' + S.sel.ev.has(e.k) + '">' + CHECK + e.label + '</button>';
+    return {
+      body:
+        hdr(S.edit ? 'تعديل اختياراتك' : 'سوّ روزنامتك', S.edit ? 'settings' : 'home') +
+        '<p class="lead">اختار اللي يهمك من كل مصدر. التصنيفات نفسها اللي يستخدمها المصدر الرسمي.</p>' +
+        '<section class="sec"><div class="sec-h"><div class="t"><b>من أم القرى</b><span>نوع الإصدار</span></div><button class="q" data-a="term" data-k="uq" aria-label="وش يعني تصنيفات أم القرى؟">؟</button></div>' + optList('uq', UQ) + '</section>' +
+        '<section class="sec"><div class="sec-h"><div class="t"><b>من منصة استطلاع</b><span>القطاع</span></div><button class="q" data-a="term" data-k="is" aria-label="وش يعني قطاعات استطلاع؟">؟</button></div>' + optList('is', IS) + '</section>' +
+        '<section class="sec"><div class="sec-h"><div class="t"><b>الأحداث</b><span>وش تبي يطلع لك في التقويم؟</span></div></div><div class="chips">' + chips + '</div>' +
+        '<div class="chips">' + EV.map(e => '<button class="link" style="padding:2px 4px;font-size:13px" data-a="term" data-k="' + e.k + '">وش يعني «' + e.label + '»؟</button>').join('') + '</div></section>',
+      bar: (ok ? '' : '<p class="warn">اختار تصنيف واحد على الأقل، ونوع حدث واحد.</p>') +
+        '<button class="btn" data-a="builderNext"' + (ok ? '' : ' disabled') + '>' + (S.edit ? 'احفظ التعديلات' : 'التالي: التذكيرات') + '</button>'
+    };
+  };
+
+  function remChips(kind, opts) {
+    return '<div class="chips">' + opts.map(n => '<button class="chip" data-a="rem" data-k="' + kind + '" data-v="' + n + '" aria-pressed="' + S.rem[kind].has(n) + '">' + CHECK + remLabel(n, kind) + '</button>').join('') + '</div>';
+  }
+  V.reminders = () => ({
+    body:
+      hdr(S.edit ? 'تعديل التذكيرات' : 'متى نذكّرك؟', S.edit ? 'settings' : 'builder') +
+      '<p class="lead">نذكّرك قبل الموعد بالمدة اللي تختارها، وتقدر تختار أكثر من مدة.</p>' +
+      '<section class="sec"><div class="sec-h"><div class="t"><b>قبل نفاذ نظام أو لائحة</b></div></div>' + remChips('effect', [30, 14, 7, 1]) + '</section>' +
+      '<section class="sec"><div class="sec-h"><div class="t"><b>قبل نهاية الاستطلاع</b></div></div>' + remChips('close', [7, 3, 1]) + '</section>' +
+      '<div class="note">يوصلك التذكير إشعار على جوالك، مثل: «باقي 3 أيام على نهاية الاستطلاع»، ويظهر في روزنامتك.</div>',
+    bar: '<button class="btn" data-a="remNext">' + (S.edit ? 'احفظ التعديلات' : 'التالي') + '</button>'
+  });
+
+  V.signin = () => {
+    let body = hdr('احفظ روزنامتك', 'reminders') + '<p class="lead">عشان ترجع لاختياراتك وتعدّلها متى ما بغيت، من أي جهاز.</p>';
+    let bar = '';
+    if (S.signStep === 'choose') {
+      body += '<button class="btn-2" data-a="google">المتابعة بحساب Google</button><div class="or">أو</div>' +
+        '<form id="emailForm" class="sec" novalidate><label class="field" for="email">بريدك الإلكتروني<input id="email" type="email" inputmode="email" autocomplete="email" dir="ltr" placeholder="name@example.com" value="' + esc(S.email) + '"></label><p class="small" id="emailErr" hidden>اكتب بريد صحيح، مثل name@example.com</p><button class="btn" type="submit">أرسل رمز الدخول</button></form>' +
+        '<p class="small">بنرسل لك رمز على بريدك تدخل فيه، بدون كلمة مرور.</p>';
+    } else if (S.signStep === 'code') {
+      body += '<form id="codeForm" class="sec" novalidate><p class="small">أرسلنا رمز الدخول إلى <span dir="ltr">' + esc(S.email) + '</span></p><label class="field" for="code">رمز الدخول<input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••" value="' + esc(S.code) + '"></label><p class="small">نسخة تجريبية: اكتب أي 6 أرقام.</p><p class="small" id="codeErr" hidden>الرمز 6 أرقام.</p><button class="btn" type="submit">تأكيد</button></form>' +
+        '<button class="link" data-a="signBack">غيّر البريد</button>';
+    }
+    return { body, bar };
+  };
+
+  V.connect = () => {
+    const n = S.notif;
+    const step2 = n === 'push' ? 'الإشعارات مفعّلة' : n === 'email' ? 'بنذكّرك على بريدك' : 'اسمح بالإشعارات';
+    return {
+      body:
+        '<div class="done">' + CHECK + '</div>' +
+        '<h1 class="h-mid">روزنامتك جاهزة</h1>' +
+        '<p class="lead">خطوة أخيرة عشان يوصلك التذكير في وقته.</p>' +
+        '<div class="steps2"><div class="st ok"><span class="num">1</span><span>التطبيق على شاشتك الرئيسية</span></div>' +
+        '<div class="st' + (n ? ' ok' : '') + '"><span class="num">2</span><span>' + step2 + '</span></div></div>' +
+        (n ? '' : '<button class="btn" data-a="askPerm">اسمح بالإشعارات</button><button class="link" data-a="useEmail">أفضّل التذكير بالبريد</button>') +
+        '<p class="small">لو ما أضفت التطبيق لشاشتك: من Safari اضغط «مشاركة» ثم «إضافة إلى الشاشة الرئيسية»، وافتحه من الأيقونة. الإشعارات تشتغل من هناك.</p>' +
+        '<p class="small">تقدر تغيّر طريقة التذكير من الإعدادات متى ما بغيت.</p>',
+      bar: '<button class="' + (n ? 'btn' : 'btn-2') + '" data-a="go" data-to="calendar">افتح روزنامتي</button>'
+    };
+  };
+
+  function evCard(e) {
+    if (e.type === 'reminder') {
+      const what = e.of === 'effect' ? 'على نفاذ' : 'على نهاية استطلاع';
+      return '<button class="ev rem" data-a="open" data-id="' + e.parent + '"><span class="pill t-reminder">تذكير</span><span class="ttl">باقي ' + remLabel(e.n, e.of) + ' ' + what + ': ' + esc(e.r.title) + '</span></button>';
+    }
+    const src = e.r.src === 'uq' ? 'أم القرى · ' + e.r.cat : 'استطلاع · ' + e.r.cat;
+    return '<button class="ev" data-a="open" data-id="' + e.id + '"><span class="pill t-' + e.type + '">' + TYPE_LABEL[e.type] + '</span><span class="ttl">' + esc(e.r.title) + '</span><span class="meta">' + esc(src) + '</span></button>';
+  }
+
+  const fHd = fmt('ar-SA-u-ca-islamic-umalqura-nu-latn', { day: 'numeric' });
+  const FWD = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
+  const dkey = d => d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate();
+  function monthView(all) {
+    const m = S.month || new Date(T0.getFullYear(), T0.getMonth(), 1, 12);
+    const y = m.getFullYear(), mo = m.getMonth();
+    const first = new Date(y, mo, 1, 12), nDays = new Date(y, mo + 1, 0).getDate();
+    const map = {};
+    for (const e of all) { const k = dkey(e.date); (map[k] = map[k] || []).push(e); }
+    const sel = S.selDay || (T0.getMonth() === mo && T0.getFullYear() === y ? dkey(T0) : dkey(first));
+    let h = '<div class="month-h"><button class="icon-btn" data-a="mon" data-v="-1" aria-label="الشهر السابق">' + BACK + '</button><b>' + fMon.format(first) + '</b><button class="icon-btn" data-a="mon" data-v="1" aria-label="الشهر الجاي">' + FWD + '</button></div>';
+    h += '<div class="grid">' + ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'].map(d => '<span class="wd">' + d + '</span>').join('');
+    for (let i = 0; i < first.getDay(); i++) h += '<span class="cell out"></span>';
+    for (let d = 1; d <= nDays; d++) {
+      const dt = new Date(y, mo, d, 12), k = dkey(dt), n = (map[k] || []).length;
+      h += '<button class="cell' + (k === dkey(T0) ? ' today' : '') + '" data-a="day" data-k="' + k + '" aria-pressed="' + (k === sel) + '" aria-label="' + fDay.format(dt) + (n ? '، أحداث: ' + n : '') + '"><span class="g">' + d + '</span><span class="h">' + fHd.format(dt) + '</span><span class="dots">' + '<i></i>'.repeat(Math.min(3, n)) + '</span></button>';
+    }
+    h += '</div>';
+    const p = sel.split('-').map(Number);
+    const sdt = new Date(p[0], p[1], p[2], 12);
+    const evs = map[sel] || [];
+    h += '<div class="day"><div class="day-h"><b>' + fDay.format(sdt) + '</b><span>' + fHij.format(sdt) + '</span><span class="rel">' + rel(sdt) + '</span></div>' +
+      (evs.length ? evs.map(evCard).join('') : '<p class="small">ما فيه أحداث في هذا اليوم.</p>') + '</div>';
+    return h;
+  }
+
+  V.calendar = () => {
+    const all = events();
+    const up = S.forceEmpty ? [] : all.filter(e => e.date >= addDays(T0, -0.5));
+    const past = S.forceEmpty ? [] : all.filter(e => e.date < addDays(T0, -0.5) && e.date >= addDays(T0, -30) && e.type !== 'reminder').reverse();
+    const list = S.tab === 'up' ? up : past;
+    let body = hdr('روزنامتي', null, '<button class="icon-btn" data-a="go" data-to="settings" aria-label="إعدادات روزنامتك">' + GEAR + '</button>') +
+      '<div class="sync"><i></i>آخر تحديث للمصادر: اليوم 6:00 ص</div>';
+    if (!up.length && !past.length) {
+      body += '<div class="empty"><div class="done" style="background:var(--surface-2)">' + CAL.replace('<svg', '<svg style="width:32px;height:32px;stroke:var(--accent);fill:none;stroke-width:2"') + '</div>' +
+        '<h1 class="h-mid">ما فيه أحداث جديدة الحين</h1><p class="lead">روزنامتك شغّالة، وأول ما ينزل شي في اختياراتك بيطلع لك هنا ويوصلك إشعار.</p>' +
+        '<button class="btn-2" data-a="widen">وسّع اختياراتك</button></div>';
+      return { body, bar: '' };
+    }
+    body += '<div class="seg" role="group" aria-label="طريقة العرض"><button data-a="view" data-v="list" aria-pressed="' + (S.view === 'list') + '">القائمة</button><button data-a="view" data-v="month" aria-pressed="' + (S.view === 'month') + '">الشهر</button></div>';
+    if (S.view === 'month') return { body: body + monthView(all), bar: '' };
+    body += '<div class="chips"><button class="chip" data-a="tab" data-v="up" aria-pressed="' + (S.tab === 'up') + '">' + CHECK + 'الجاية</button><button class="chip" data-a="tab" data-v="past" aria-pressed="' + (S.tab === 'past') + '">' + CHECK + 'آخر 30 يوم</button></div>';
+    if (!list.length) {
+      body += '<p class="lead center" style="padding:30px 0">' + (S.tab === 'up' ? 'ما فيه أحداث جاية في اختياراتك الحين.' : 'ما فيه أحداث في آخر 30 يوم.') + '</p>';
+    } else {
+      let lastKey = '', lastMon = '';
+      for (const e of list) {
+        const mon = fMon.format(e.date);
+        if (mon !== lastMon) { body += '<p class="small" style="font-weight:600;margin-top:4px">' + mon + '</p>'; lastMon = mon; }
+        const key = e.date.toDateString();
+        if (key !== lastKey) {
+          if (lastKey) body += '</div>';
+          body += '<div class="day"><div class="day-h"><b>' + fDay.format(e.date) + '</b><span>' + fHij.format(e.date) + '</span><span class="rel">' + rel(e.date) + '</span></div>';
+          lastKey = key;
+        }
+        body += evCard(e);
+      }
+      body += '</div>';
+    }
+    return { body, bar: '' };
+  };
+
+  V.detail = () => {
+    const e = findEvent(S.detail);
+    if (!e) { S.screen = 'calendar'; return V.calendar(); }
+    const r = e.r;
+    let rows = '<div class="row"><span class="k">نوع الحدث</span><span class="v">' + TYPE_LABEL[e.type] + '</span></div>';
+    rows += '<div class="row"><span class="k">المصدر</span><span class="v">' + (r.src === 'uq' ? 'جريدة أم القرى' : 'منصة استطلاع') + '</span></div>';
+    rows += '<div class="row"><span class="k">' + (r.src === 'uq' ? 'نوع الإصدار' : 'القطاع') + '</span><span class="v">' + esc(r.cat) + '</span></div>';
+    if (r.entity) rows += '<div class="row"><span class="k">الجهة</span><span class="v">' + esc(r.entity) + '</span></div>';
+    if (r.src === 'uq') {
+      if (e.type === 'effect') rows += '<div class="row"><span class="k">أساس التاريخ</span><span class="v quote">«' + esc(r.basis) + '»</span></div>';
+      else {
+        const effTxt = r.eff === null ? 'غير محدد في النص' : fFull.format(addDays(e.date, r.eff)) + (r.eff === 0 ? ' (من تاريخ النشر)' : '');
+        rows += '<div class="row"><span class="k">النفاذ</span><span class="v">' + effTxt + '</span></div>';
+      }
+    } else {
+      rows += '<div class="row"><span class="k">فترة الاستطلاع</span><span class="v">من ' + fDay.format(addDays(T0, r.start)) + '<br>إلى ' + fDay.format(addDays(T0, r.end)) + '</span></div>';
+    }
+    let rems = [];
+    if (e.type === 'effect') rems = [...S.rem.effect].sort((a, b) => b - a).map(n => 'قبل ' + remLabel(n, 'effect') + ' · ' + fDay.format(addDays(e.date, -n)));
+    if (e.type === 'close') rems = [...S.rem.close].sort((a, b) => b - a).map(n => 'قبل ' + remLabel(n, 'close') + ' · ' + fDay.format(addDays(e.date, -n)));
+    if (rems.length) rows += '<div class="row"><span class="k">التذكيرات</span><span class="v">' + rems.join('<br>') + '</span></div>';
+    return {
+      body:
+        hdr('تفاصيل الحدث', 'calendar') +
+        '<span class="pill t-' + e.type + '">' + TYPE_LABEL[e.type] + '</span>' +
+        '<h1 class="h-mid">' + esc(r.title) + '</h1>' +
+        '<div><p class="lead" style="color:var(--ink);font-weight:600">' + fFull.format(e.date) + ' · طوال اليوم</p><p class="small">' + fHij.format(e.date) + ' · ' + rel(e.date) + '</p></div>' +
+        '<div class="rows">' + rows + '</div>' +
+        '<p class="small">المرجع دايماً النص المنشور في المصدر الرسمي؛ الروزنامة أداة متابعة وتذكير.</p>',
+      bar: '<button class="btn" data-a="official" data-src="' + r.src + '">' + (r.src === 'uq' ? 'اقرأ النص الرسمي في أم القرى' : (e.date >= addDays(T0, -0.5) || e.type === 'open' ? 'شارك برأيك في منصة استطلاع' : 'افتح المشروع في منصة استطلاع')) + '</button>'
+    };
+  };
+
+  V.settings = () => ({
+    body:
+      hdr('إعدادات روزنامتك', 'calendar') +
+      '<div class="rows">' +
+      '<div class="row"><span class="k">أم القرى · نوع الإصدار<button class="link" data-a="editB">تعديل</button></span><span class="v">' + esc(summary('uq', UQ)) + '</span></div>' +
+      '<div class="row"><span class="k">استطلاع · القطاع<button class="link" data-a="editB">تعديل</button></span><span class="v">' + esc(summary('is', IS)) + '</span></div>' +
+      '<div class="row"><span class="k">الأحداث<button class="link" data-a="editB">تعديل</button></span><span class="v">' + (EV.filter(e => S.sel.ev.has(e.k)).map(e => e.label).join('، ') || 'ما اخترت شي') + '</span></div>' +
+      '<div class="row"><span class="k">التذكيرات<button class="link" data-a="editR">تعديل</button></span><span class="v">' + remSummary() + '</span></div>' +
+      '</div>' +
+      '<div class="rows"><div class="row"><span class="k">طريقة التذكير<button class="link" data-a="ask" data-k="channel">تعديل</button></span><span class="v">' + NOTIF_LABEL[S.notif || 'off'] + '</span></div>' +
+      '<div class="row"><span class="k">الحساب</span><span class="v" dir="ltr" style="text-align:right">' + esc(S.user || 'user@example.com') + '</span></div></div>' +
+      '<p class="small">التعديل يتطبّق فوراً على روزنامتك وتذكيراتك.</p>',
+    bar: (S.notif === 'push' ? '<button class="btn-2" data-a="testNotif">أرسل إشعار تجريبي</button>' : '') +
+      '<button class="btn-2" data-a="ask" data-k="ics">أضفها لتقويم آيفون (اختياري)</button><button class="danger" data-a="ask" data-k="stop">احذف روزنامتي</button>'
+  });
+
+  // ---------- render ----------
+  const scr = document.getElementById('scr');
+  const bar = document.getElementById('bar');
+  const phone = document.getElementById('phone');
+  const JUMPS = [
+    ['home', 'الصفحة الرئيسية'], ['builder', 'بناء الروزنامة'], ['terms', 'وش يعني؟'], ['reminders', 'التذكيرات'], ['signin', 'احفظ روزنامتك'],
+    ['connect', 'تفعيل الإشعارات'], ['calendar', 'روزنامتي'], ['detail', 'تفاصيل الحدث'], ['settings', 'تعديل الاختيارات'], ['empty', 'ما فيه أحداث بعد']
+  ];
+  function currentJump() {
+    if (S.screen === 'builder' && S.sheet && S.sheet.type === 'term') return 'terms';
+    if (S.screen === 'calendar' && (S.forceEmpty || !events().length)) return 'empty';
+    if (S.screen === 'builder' && S.edit) return 'settings';
+    if (S.screen === 'reminders' && S.edit) return 'settings';
+    return S.screen;
+  }
+  function renderJump() {
+    const cur = currentJump();
+    document.getElementById('jump').innerHTML = JUMPS.map((j, i) => '<button data-a="jump" data-to="' + j[0] + '" aria-current="' + (cur === j[0]) + '"><span class="n">' + (i + 1) + '</span>' + j[1] + '</button>').join('');
+  }
+  function render(keepScroll) {
+    const top = scr.scrollTop;
+    const v = (V[S.screen] || V.home)();
+    scr.innerHTML = v.body;
+    bar.innerHTML = v.bar || '';
+    phone.querySelectorAll('.scrim,.toast,.nbanner,.alert-wrap').forEach(n => n.remove());
+    if (S.banner) phone.insertAdjacentHTML('beforeend', '<button class="nbanner" data-a="open" data-id="' + S.banner.id + '"><span class="ap">' + CAL.replace('<svg', '<svg style="width:20px;height:20px;stroke:var(--on-accent);fill:none;stroke-width:2"') + '</span><span style="flex:1;display:flex;flex-direction:column"><span class="hh">روزنامة الأنظمة<span>الآن</span></span><span class="tx">' + esc(S.banner.text) + '</span></span></button>');
+    if (S.sheet) phone.insertAdjacentHTML('beforeend', sheetHtml());
+    if (S.toast) phone.insertAdjacentHTML('beforeend', '<div class="toast" role="status">' + S.toast + '</div>');
+    scr.scrollTop = keepScroll ? top : 0;
+    if (!keepScroll) scr.querySelectorAll('.scr > *').forEach(() => {});
+    renderJump();
+    bindForms();
+  }
+  function sheetHtml() {
+    const sh = S.sheet;
+    if (sh.type === 'term') {
+      const t = TERMS[sh.k];
+      return '<div class="scrim" data-a="closeSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="' + esc(t[0]) + '"><span class="handle"></span><h3>' + esc(t[0]) + '</h3><p>' + esc(t[1]) + '</p><button class="btn" data-a="closeSheet">فهمت</button></div></div>';
+    }
+    if (sh.type === 'perm') return '<div class="alert-wrap"><div class="alert" role="alertdialog" aria-modal="true" aria-label="السماح بالإشعارات"><div class="t">يرغب «روزنامة الأنظمة» في إرسال إشعارات إليك</div><div class="m">قد تتضمن الإشعارات تنبيهات وأصواتاً وشارات للأيقونات.</div><div class="bs"><button data-a="permNo">عدم السماح</button><button data-a="permYes">سماح</button></div></div></div>';
+    if (sh.type === 'channel') {
+      const cur = S.notif || 'off';
+      return '<div class="scrim" data-a="closeSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="طريقة التذكير"><span class="handle"></span><h3>طريقة التذكير</h3><div class="opts">' +
+        ['push', 'email', 'off'].map(k => '<button class="opt" data-a="setNotif" data-v="' + k + '" aria-pressed="' + (cur === k) + '"><span class="box">' + CHECK + '</span><span class="lbl">' + NOTIF_LABEL[k] + '</span></button>').join('') +
+        '</div><button class="btn-2" data-a="closeSheet">إغلاق</button></div></div>';
+    }
+    if (sh.type === 'ics') return '<div class="scrim" data-a="closeSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="أضفها لتقويم آيفون"><span class="handle"></span><h3>أضفها لتقويم آيفون</h3><p>اختياري، لمن يبي يشوف الأحداث مع مواعيده. التذكيرات تبقى توصلك من التطبيق.</p><div class="urlbox" id="calUrl">webcal://rozname.example/cal/' + S.token + '.ics</div><button class="btn" data-a="icsAdd">أضف لتقويم آيفون</button><button class="btn-2" data-a="copy">انسخ الرابط لتقويم Google أو Outlook</button><button class="link" data-a="rotate">طلّع رابط جديد</button></div></div>';
+    if (sh.type === 'stop') return '<div class="scrim" data-a="closeSheet"><div class="sheet" role="dialog" aria-modal="true" aria-label="حذف الروزنامة"><span class="handle"></span><h3>تحذف روزنامتك؟</h3><p>تنحذف اختياراتك وتوقف التذكيرات.</p><button class="btn" data-a="stop">احذف روزنامتي</button><button class="btn-2" data-a="closeSheet">إلغاء</button></div></div>';
+    return '';
+  }
+  let toastTimer;
+  function toast(msg) { S.toast = msg; render(true); clearTimeout(toastTimer); toastTimer = setTimeout(() => { S.toast = null; phone.querySelectorAll('.toast').forEach(n => n.remove()); }, 3200); }
+  function go(to) { S.sheet = null; S.toast = null; S.banner = null; if (to !== 'calendar') S.forceEmpty = false; S.screen = to; render(); if (to === 'calendar') scheduleBanner(); }
+
+  // demo push notification
+  function pickBanner() {
+    const up = events().filter(e => e.date >= addDays(T0, -0.5));
+    const e = up.find(x => x.type === 'reminder') || up[0];
+    if (!e) return null;
+    if (e.type === 'reminder') return { id: e.parent, text: 'تذكير: باقي ' + remLabel(e.n, e.of) + (e.of === 'effect' ? ' على نفاذ: ' : ' على نهاية الاستطلاع: ') + e.r.title };
+    return { id: e.id, text: TYPE_LABEL[e.type] + ' ' + rel(e.date) + ': ' + e.r.title };
+  }
+  let bannerTimer, bannerHide;
+  function showBanner() {
+    const b = pickBanner();
+    if (!b) { toast('ما فيه تذكيرات جاية في اختياراتك الحين.'); return; }
+    S.banner = b; render(true);
+    clearTimeout(bannerHide);
+    bannerHide = setTimeout(() => { S.banner = null; phone.querySelectorAll('.nbanner').forEach(n => n.remove()); }, 6500);
+  }
+  function scheduleBanner() {
+    if (S.notif !== 'push' || S.bannerShown) return;
+    S.bannerShown = true;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => { if (S.screen === 'calendar' && !S.forceEmpty) showBanner(); }, 1400);
+  }
+
+  function bindForms() {
+    const ef = document.getElementById('emailForm');
+    if (ef) {
+      const inp = document.getElementById('email');
+      inp.addEventListener('input', () => { S.email = inp.value; });
+      ef.addEventListener('submit', ev => {
+        ev.preventDefault();
+        const v = inp.value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { document.getElementById('emailErr').hidden = false; inp.focus(); return; }
+        S.email = v; S.signStep = 'code'; S.code = ''; render(true);
+        setTimeout(() => { const c = document.getElementById('code'); if (c) c.focus(); }, 30);
+      });
+    }
+    const cf = document.getElementById('codeForm');
+    if (cf) {
+      const inp = document.getElementById('code');
+      inp.addEventListener('input', () => { inp.value = inp.value.replace(/\D/g, '').slice(0, 6); S.code = inp.value; });
+      cf.addEventListener('submit', ev => {
+        ev.preventDefault();
+        if (S.code.length !== 6) { document.getElementById('codeErr').hidden = false; inp.focus(); return; }
+        S.user = S.email; S.signStep = 'choose'; go('connect'); toast('دخلت بنجاح، وانحفظت روزنامتك على حسابك.');
+      });
+    }
+  }
+
+  // ---------- actions ----------
+  document.addEventListener('click', ev => {
+    const el = ev.target.closest('[data-a]');
+    if (!el) return;
+    const a = el.dataset.a;
+    if (a === 'closeSheet') { if (el.classList.contains('scrim') && ev.target !== el) return; S.sheet = null; render(true); return; }
+    if (a === 'term') { ev.stopPropagation(); S.sheet = { type: 'term', k: el.dataset.k }; render(true); return; }
+    switch (a) {
+      case 'go': go(el.dataset.to); break;
+      case 'tip': S.tip = false; render(true); break;
+      case 'all': { const s = S.sel[el.dataset.src]; s.all = !s.all; s.set.clear(); render(true); break; }
+      case 'pick': { const s = S.sel[el.dataset.src]; const v = el.dataset.v; if (s.all) { s.all = false; s.set.clear(); } s.set.has(v) ? s.set.delete(v) : s.set.add(v); render(true); break; }
+      case 'more': S.expand[el.dataset.src] = !S.expand[el.dataset.src]; render(true); break;
+      case 'ev': { const v = el.dataset.v; S.sel.ev.has(v) ? S.sel.ev.delete(v) : S.sel.ev.add(v); render(true); break; }
+      case 'builderNext':
+        if (S.edit) { S.edit = null; go('settings'); toast('انحفظت التعديلات، وتتحدّث روزنامتك مع المزامنة الجاية.'); }
+        else go('reminders');
+        break;
+      case 'rem': { const set = S.rem[el.dataset.k]; const n = +el.dataset.v; set.has(n) ? set.delete(n) : set.add(n); render(true); break; }
+      case 'remNext':
+        if (S.edit) { S.edit = null; go('settings'); toast('انحفظت التذكيرات.'); }
+        else go(S.user ? 'connect' : 'signin');
+        break;
+      case 'google': S.user = 'user@gmail.com'; go('connect'); toast('دخلت بحساب Google، وانحفظت روزنامتك على حسابك.'); break;
+      case 'signBack': S.signStep = 'choose'; render(true); break;
+      case 'askPerm': S.sheet = { type: 'perm' }; render(true); break;
+      case 'permYes': S.notif = 'push'; S.sheet = null; render(true); toast('انفعّلت الإشعارات، وبيوصلك كل تذكير في وقته.'); break;
+      case 'permNo': S.sheet = null; render(true); toast('ما انفعّلت الإشعارات. تقدر تختار التذكير بالبريد، أو تفعّلها بعدين من الإعدادات.'); break;
+      case 'useEmail': S.notif = 'email'; render(true); toast('بنذكّرك على بريدك.'); break;
+      case 'setNotif': {
+        const v = el.dataset.v;
+        if (v === 'push' && S.notif !== 'push') { S.sheet = { type: 'perm' }; render(true); }
+        else { S.notif = v === 'off' ? null : v; S.sheet = null; render(true); }
+        break;
+      }
+      case 'view': S.view = el.dataset.v; render(true); break;
+      case 'mon': { const m = S.month || new Date(T0.getFullYear(), T0.getMonth(), 1, 12); S.month = new Date(m.getFullYear(), m.getMonth() + (+el.dataset.v), 1, 12); S.selDay = null; render(true); break; }
+      case 'day': S.selDay = el.dataset.k; render(true); break;
+      case 'testNotif': showBanner(); break;
+      case 'icsAdd': toast('نسخة تجريبية: في التطبيق الفعلي تفتح شاشة الاشتراك في تقويم آيفون.'); break;
+      case 'copy': {
+        const txt = document.getElementById('calUrl').textContent;
+        const done = () => toast('انتسخ الرابط.');
+        try { navigator.clipboard.writeText(txt).then(done, () => { selectUrl(); toast('حدّدنا الرابط، انسخه من القائمة.'); }); }
+        catch (e) { selectUrl(); toast('حدّدنا الرابط، انسخه من القائمة.'); }
+        break;
+      }
+      case 'open': S.detail = el.dataset.id; go('detail'); break;
+      case 'tab': S.tab = el.dataset.v; render(); break;
+      case 'widen': S.forceEmpty = false; S.edit = 'builder'; go('builder'); break;
+      case 'official': toast(el.dataset.src === 'uq' ? 'نسخة تجريبية: في التطبيق يفتح النص الرسمي في جريدة أم القرى.' : 'نسخة تجريبية: في التطبيق تفتح صفحة المشروع في منصة استطلاع.'); break;
+      case 'editB': S.edit = 'builder'; go('builder'); break;
+      case 'editR': S.edit = 'reminders'; go('reminders'); break;
+      case 'ask': S.sheet = { type: el.dataset.k }; render(true); break;
+      case 'rotate': S.token = Math.random().toString(36).slice(2, 10); render(true); toast('طلع رابط جديد، والقديم توقف.'); break;
+      case 'stop': S = fresh(); render(); toast('انحذفت روزنامتك وتوقفت التذكيرات.'); break;
+      case 'jump': jump(el.dataset.to); break;
+      case 'reset': S = fresh(); render(); break;
+    }
+  });
+  document.addEventListener('keydown', ev => {
+    if (ev.key === 'Escape' && S.sheet) { S.sheet = null; render(true); }
+    const qi = ev.target.closest && ev.target.closest('.qi');
+    if (qi && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopPropagation(); S.sheet = { type: 'term', k: qi.dataset.k }; render(true); }
+  });
+  function selectUrl() { const n = document.getElementById('calUrl'); if (!n) return; const r = document.createRange(); r.selectNodeContents(n); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+
+  function ensureSetup() { if (!S.user) S.user = 'user@gmail.com'; if (!S.notif) S.notif = 'push'; S.edit = null; }
+  function jump(to) {
+    S.sheet = null; S.toast = null; S.forceEmpty = false; S.edit = null;
+    if (to === 'terms') { S.screen = 'builder'; render(); S.sheet = { type: 'term', k: 'effect' }; render(true); return; }
+    if (to === 'signin') { S.signStep = 'choose'; S.user = null; }
+    if (to === 'connect') { if (!S.user) S.user = 'user@gmail.com'; S.notif = null; }
+    if (to === 'calendar' || to === 'settings') ensureSetup();
+    if (to === 'detail') {
+      ensureSetup();
+      const all = events().filter(e => e.type !== 'reminder');
+      const pick = all.find(e => e.type === 'effect' && e.date >= T0) || all.find(e => e.date >= T0) || all[0];
+      if (!pick) { S.forceEmpty = true; S.screen = 'calendar'; render(); return; }
+      S.detail = pick.id;
+    }
+    if (to === 'empty') { ensureSetup(); S.forceEmpty = true; S.screen = 'calendar'; render(); return; }
+    S.screen = to; render();
+    if (to === 'calendar') scheduleBanner();
+  }
+
+  // status-bar clock
+  function tick() { const d = new Date(); document.getElementById('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); }
+  tick(); setInterval(tick, 30000);
+
+  render();
+})();
+</script>
+
+</body></html>
