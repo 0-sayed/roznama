@@ -47,6 +47,7 @@ it('limits test notifications and foreground acceptance to the active owned inst
         now,
       );
       await writeReminderChannel(tx, owner, 'push', now);
+      await writeReminderChannel(tx, stranger, 'push', now);
       return saved;
     });
     const request = {

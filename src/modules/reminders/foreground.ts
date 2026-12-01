@@ -7,15 +7,17 @@ import { targetHref } from './payload';
 type Db = Pick<ReturnType<typeof getDb>, 'select'>;
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/u;
 
+export class InvalidForegroundCursor extends Error {}
+
 function readCursor(after: string) {
-  if (after.length > 140) throw new Error('Invalid notification cursor');
+  if (after.length > 140) throw new InvalidForegroundCursor();
   const literal = /^\d{4}-\d{2}-\d{2}T/u.test(after);
   const [date, id] = literal
     ? [after, '00000000-0000-0000-0000-000000000000']
     : Buffer.from(after, 'base64url').toString('utf8').split('|');
   const instant = new Date(date ?? '');
   if (!Number.isFinite(instant.getTime()) || !id || !uuid.test(id))
-    throw new Error('Invalid notification cursor');
+    throw new InvalidForegroundCursor();
   return { instant, id };
 }
 

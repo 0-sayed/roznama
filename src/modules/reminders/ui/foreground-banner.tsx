@@ -43,6 +43,7 @@ export function ForegroundBanner({
     let lastRequest = 0;
     async function poll() {
       if (
+        controller.signal.aborted ||
         document.visibilityState !== 'visible' ||
         busy ||
         (lastRequest && Date.now() - lastRequest < 15_000)
@@ -50,6 +51,12 @@ export function ForegroundBanner({
         return;
       busy = true;
       lastRequest = Date.now();
+      const timeout = new AbortController();
+      const cancel = () => {
+        timeout.abort();
+      };
+      controller.signal.addEventListener('abort', cancel, { once: true });
+      const deadline = window.setTimeout(cancel, 10_000);
       try {
         if (localStorage.getItem(installationStorageKey) !== installation) {
           show(null);
@@ -62,15 +69,16 @@ export function ForegroundBanner({
         });
         const response = await fetch(
           '/api/notifications/foreground?' + params.toString(),
-          { signal: controller.signal, cache: 'no-store' },
+          { signal: timeout.signal, cache: 'no-store' },
         );
         if (response.status === 403) {
           show(null);
+          controller.abort();
           return;
         }
         if (!response.ok) return;
         const data = foregroundResponse.parse(await response.json());
-        if (controller.signal.aborted) return;
+        if (timeout.signal.aborted) return;
         cursor = data.cursor;
         const latest = data.items.at(-1);
         if (latest && latest.id !== seen) {
@@ -80,6 +88,8 @@ export function ForegroundBanner({
       } catch {
         /* A later visible poll can read from the same cursor. */
       } finally {
+        window.clearTimeout(deadline);
+        controller.signal.removeEventListener('abort', cancel);
         busy = false;
       }
     }

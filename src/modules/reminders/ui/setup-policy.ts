@@ -14,6 +14,14 @@ export function canStartPush({
   return iphone && standalone && ready && permission !== 'denied';
 }
 
+export function matchesApplicationKey(
+  key: Uint8Array,
+  installed: ArrayBuffer | null,
+) {
+  if (installed?.byteLength !== key.length) return false;
+  return new Uint8Array(installed).every((byte, index) => byte === key[index]);
+}
+
 export function subscribeFromTap(
   state: SetupPolicy,
   manager: Pick<PushManager, 'subscribe'>,

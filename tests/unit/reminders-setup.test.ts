@@ -1,8 +1,18 @@
 import { expect, it, vi } from 'vitest';
 import {
   canStartPush,
+  matchesApplicationKey,
   subscribeFromTap,
 } from '../../src/modules/reminders/ui/setup-policy';
+
+it('requires the current VAPID key when reusing a subscription', () => {
+  const key = new Uint8Array([1, 2, 3]);
+  expect(matchesApplicationKey(key, key.buffer)).toBe(true);
+  expect(matchesApplicationKey(key, new Uint8Array([1, 2, 4]).buffer)).toBe(
+    false,
+  );
+  expect(matchesApplicationKey(key, null)).toBe(false);
+});
 
 it('starts a subscription synchronously only for an installed iPhone tap', async () => {
   const state = {

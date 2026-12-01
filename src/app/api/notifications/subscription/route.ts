@@ -10,7 +10,10 @@ import {
   type PushSubscriptionInput,
 } from '@/modules/reminders/push-endpoint';
 import { optionalPushEnv } from '@/modules/reminders/push-env';
-import { registerPush } from '@/modules/reminders/subscriptions';
+import {
+  PushInstallationLimit,
+  registerPush,
+} from '@/modules/reminders/subscriptions';
 import { getDb } from '@/server/db/client';
 import { readShellEnv } from '@/server/env/schema';
 
@@ -39,7 +42,9 @@ export async function POST(request: Request) {
       return installation.id;
     });
     return notificationResponse({ id });
-  } catch {
+  } catch (error) {
+    if (error instanceof PushInstallationLimit)
+      return notificationResponse({ code: 'installation_limit' }, 409);
     return notificationResponse({ code: 'unavailable' }, 503);
   }
 }

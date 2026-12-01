@@ -1,9 +1,13 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne, or, sql } from 'drizzle-orm';
 import { pushSubscriptions } from '../../server/db/schema';
 import type { Transaction } from './gate';
 import type { PushSubscriptionInput } from './push-endpoint';
 
 export type Installation = typeof pushSubscriptions.$inferSelect;
+
+export class PushInstallationLimit extends Error {}
+
+const maxActiveInstallations = 8;
 
 export async function registerPush(
   tx: Transaction,
@@ -13,6 +17,23 @@ export async function registerPush(
 ): Promise<Installation> {
   if (input.expiresAt && input.expiresAt <= now)
     throw new Error('Expired push subscription');
+  const otherInstallations = await tx
+    .select({ id: pushSubscriptions.id })
+    .from(pushSubscriptions)
+    .where(
+      and(
+        eq(pushSubscriptions.userId, userId),
+        eq(pushSubscriptions.active, true),
+        ne(pushSubscriptions.endpoint, input.endpoint),
+        or(
+          isNull(pushSubscriptions.expiresAt),
+          gt(pushSubscriptions.expiresAt, now),
+        ),
+      ),
+    )
+    .limit(maxActiveInstallations);
+  if (otherInstallations.length >= maxActiveInstallations)
+    throw new PushInstallationLimit();
   const [row] = await tx
     .insert(pushSubscriptions)
     .values({ ...input, userId, seenAt: now })

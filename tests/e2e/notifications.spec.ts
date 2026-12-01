@@ -162,6 +162,9 @@ test('choosing email hides both available channel actions', async ({
     expect(await pushCalls(page)).toBe(0);
     expect((await calendarPreferences(email))?.channel).toBe('email');
     await capture(page, 'setup-email-390');
+    await page.reload();
+    await expect(push).toBeVisible();
+    expect(await pushCalls(page)).toBe(0);
   } finally {
     await removeCalendarUser(email);
   }

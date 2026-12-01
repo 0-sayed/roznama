@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import { lockDeliveryWrites } from '../../src/modules/reminders/gate';
 import {
+  PushInstallationLimit,
   registerPush,
   retirePush,
 } from '../../src/modules/reminders/subscriptions';
@@ -10,6 +11,36 @@ import { pushSubscriptions, users } from '../../src/server/db/schema';
 import { installSourceDatabaseHooks, sourceDb } from './helpers/source-db';
 
 installSourceDatabaseHooks();
+
+it('caps new active installations and still refreshes an existing one', async () => {
+  const userId = 'fixture-push-limit';
+  const now = new Date('2026-12-01T05:00:00Z');
+  const keys = {
+    p256dh: createECDH('prime256v1').generateKeys().toString('base64url'),
+    auth: randomBytes(16).toString('base64url'),
+  };
+  const input = (number: number) => ({
+    ...keys,
+    endpoint: 'https://web.push.apple.com/limit-' + number.toString(),
+    expiresAt: null,
+  });
+  await sourceDb.transaction(async (tx) => {
+    await lockDeliveryWrites(tx);
+    await tx
+      .insert(users)
+      .values({ id: userId, email: userId + '@example.test', name: 'Fixture' });
+    for (let number = 0; number < 8; number++) {
+      await registerPush(tx, userId, input(number), now);
+    }
+    await expect(
+      registerPush(tx, userId, input(8), now),
+    ).rejects.toBeInstanceOf(PushInstallationLimit);
+    await expect(
+      registerPush(tx, userId, input(0), now),
+    ).resolves.toMatchObject({ generation: 1 });
+    await tx.delete(users).where(eq(users.id, userId));
+  });
+});
 
 it('keeps an identical installation and fences a transferred endpoint', async () => {
   const key = createECDH('prime256v1').generateKeys().toString('base64url');

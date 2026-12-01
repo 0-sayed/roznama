@@ -6,7 +6,11 @@ import { z } from 'zod';
 import type { Channel } from '../contracts';
 import { notificationCopy, setupCopy } from '../copy';
 import { installationStorageKey } from './foreground-banner';
-import { canStartPush, subscribeFromTap } from './setup-policy';
+import {
+  canStartPush,
+  matchesApplicationKey,
+  subscribeFromTap,
+} from './setup-policy';
 
 type AppleWindow = Window & { pushManager?: PushManager };
 type AppleNavigator = Navigator & { standalone?: boolean };
@@ -49,6 +53,7 @@ export function NotificationSetup({
   emailAvailable: boolean;
 }) {
   const [channel, setChannel] = useState(savedChannel);
+  const [selectionComplete, setSelectionComplete] = useState(false);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [status, setStatus] = useState('');
   const [pending, setPending] = useState(false);
@@ -95,6 +100,7 @@ export function NotificationSetup({
   ) {
     if (document.activeElement === trigger) calendarLink.current?.focus();
     setChannel(channel);
+    setSelectionComplete(true);
   }
 
   async function savePush(
@@ -133,6 +139,31 @@ export function NotificationSetup({
     if (busy.current || !prepared) return;
     try {
       const state = { ...device(), permission: permission(), ready: true };
+      if (!canStartPush(state)) return;
+      if (
+        prepared.existing &&
+        !matchesApplicationKey(
+          prepared.key,
+          prepared.existing.options.applicationServerKey,
+        )
+      ) {
+        busy.current = true;
+        setPending(true);
+        void prepared.existing
+          .unsubscribe()
+          .then((removed) => {
+            if (!removed) throw new Error('Subscription unavailable');
+            setPrepared({ ...prepared, existing: null });
+          })
+          .catch(() => {
+            setStatus(notificationCopy.denied);
+          })
+          .finally(() => {
+            busy.current = false;
+            setPending(false);
+          });
+        return;
+      }
       const request = subscribeFromTap(
         state,
         prepared.manager,
@@ -191,7 +222,7 @@ export function NotificationSetup({
         </li>
       </ul>
       <p className="onboarding-note">{setupCopy.installTip}</p>
-      {channel === 'off' && ready && (
+      {!selectionComplete && ready && (
         <button
           type="button"
           className="onboarding-button"

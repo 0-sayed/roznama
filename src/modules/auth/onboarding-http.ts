@@ -287,7 +287,10 @@ export function getOnboardingHttp() {
   try {
     publicVapidKey = optionalPushEnv(process.env)?.publicKey ?? null;
   } catch {
-    /* Invalid push configuration does not block sign-in. */
+    logger.warn(
+      { event: 'notifications.push_config_invalid' },
+      'Push configuration is invalid',
+    );
   }
   return createOnboardingHttp({
     db: getDb(env.databaseUrl),

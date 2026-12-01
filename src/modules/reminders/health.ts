@@ -10,28 +10,37 @@ export async function readDispatchHealth(db: Db) {
     outcome: dispatchRuns.outcome,
     counts: dispatchRuns.counts,
   };
-  const [[completed], [successful], totals] = await Promise.all([
-    db
-      .select(fields)
-      .from(dispatchRuns)
-      .where(isNotNull(dispatchRuns.completedAt))
-      .orderBy(desc(dispatchRuns.completedAt))
-      .limit(1),
-    db
-      .select({ completedAt: dispatchRuns.completedAt })
-      .from(dispatchRuns)
-      .where(eq(dispatchRuns.outcome, 'succeeded'))
-      .orderBy(desc(dispatchRuns.completedAt))
-      .limit(1),
-    db.execute<{ expired: number; failed: number }>(sql`select
+  return db.transaction(
+    async (tx) => {
+      const [completed] = await tx
+        .select(fields)
+        .from(dispatchRuns)
+        .where(isNotNull(dispatchRuns.completedAt))
+        .orderBy(desc(dispatchRuns.completedAt))
+        .limit(1);
+      const [successful] = await tx
+        .select({ completedAt: dispatchRuns.completedAt })
+        .from(dispatchRuns)
+        .where(eq(dispatchRuns.outcome, 'succeeded'))
+        .orderBy(desc(dispatchRuns.completedAt))
+        .limit(1);
+      const totals = await tx.execute<{
+        expired: number;
+        failed: number;
+        unknown: number;
+      }>(sql`select
       count(*) filter (where state = 'expired')::int as expired,
-      count(*) filter (where state in ('failed', 'unknown'))::int as failed
-      from (select state from reminder_deliveries union all select state from change_deliveries) as work`),
-  ]);
-  return {
-    lastCompleted: completed ?? null,
-    lastSuccessAt: successful?.completedAt ?? null,
-    expired: totals.rows[0]?.expired ?? 0,
-    failed: totals.rows[0]?.failed ?? 0,
-  };
+      count(*) filter (where state = 'failed')::int as failed,
+      count(*) filter (where state = 'unknown')::int as unknown
+      from (select state from reminder_deliveries union all select state from change_deliveries) as work`);
+      return {
+        lastCompleted: completed ?? null,
+        lastSuccessAt: successful?.completedAt ?? null,
+        expired: totals.rows[0]?.expired ?? 0,
+        failed: totals.rows[0]?.failed ?? 0,
+        unknown: totals.rows[0]?.unknown ?? 0,
+      };
+    },
+    { isolationLevel: 'repeatable read', accessMode: 'read only' },
+  );
 }

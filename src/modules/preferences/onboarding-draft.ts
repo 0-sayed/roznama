@@ -5,7 +5,6 @@ import type { getDb } from '../../server/db/client';
 import { onboardingDrafts } from '../../server/db/schema';
 import { type Choices, choicesSchema } from './choices';
 import { ensurePreferences, readPreferences } from './repository';
-import { lockDeliveryWrites } from '../reminders/gate';
 import { writeReminderChoices } from './writes';
 
 export const draftLifetimeSeconds = 24 * 60 * 60;
@@ -39,7 +38,6 @@ export function createOnboardingDrafts(db: ReturnType<typeof getDb>) {
 
     async finalizeChoices(userId: string, token?: string) {
       return db.transaction(async (tx) => {
-        await lockDeliveryWrites(tx);
         if (token === undefined) {
           await ensurePreferences(tx, userId);
         } else {
