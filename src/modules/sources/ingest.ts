@@ -273,7 +273,7 @@ export async function commitCompleteSnapshot(
       );
       counts.events += delta.events;
       counts.changes += delta.changes;
-      touched.push(delta.itemId);
+      if (delta.events || delta.changes) touched.push(delta.itemId);
     }
     await reconcileItems(tx, touched, finishedAt);
     await tx

@@ -34,6 +34,11 @@ export async function withReminderFetchBatch<T>(
   const id = randomUUID();
   let held = false;
   let discard = false;
+  const connection = { lost: false };
+  const onError = () => {
+    connection.lost = true;
+  };
+  client.on('error', onError);
   try {
     const lock = await client.query<{ locked: boolean }>(
       'select pg_try_advisory_lock(hashtextextended($1::text, $2)) as locked',
@@ -55,7 +60,7 @@ export async function withReminderFetchBatch<T>(
     }
   } finally {
     try {
-      if (held) {
+      if (held && !connection.lost) {
         const released = await client.query<{ unlocked: boolean }>(
           'select pg_advisory_unlock(hashtextextended($1::text, $2)) as unlocked',
           [id, batchLockSeed],
@@ -65,7 +70,8 @@ export async function withReminderFetchBatch<T>(
     } catch {
       discard = true;
     } finally {
-      client.release(discard);
+      client.removeListener('error', onError);
+      client.release(discard || connection.lost);
     }
   }
 }
