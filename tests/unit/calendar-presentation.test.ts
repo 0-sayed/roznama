@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import copy from '../../planning/context/design/copy-deck.json';
+import { readFileSync } from 'node:fs';
 import { calendarDates } from '../../src/modules/calendar/dates';
 import { calendarCopy } from '../../src/modules/calendar/copy';
 import {
@@ -17,7 +17,7 @@ import { defaultChoices } from '../../src/modules/preferences/choices';
 import { addDays, riyadhDay } from '../../src/modules/sources/dates';
 import * as schema from '../../src/server/db/schema';
 
-test('uses Riyadh at the UTC boundary and retains approved date language', () => {
+test('uses Riyadh at the UTC boundary and formats relative dates', () => {
   const today = riyadhDay(new Date('2026-12-01T21:00:00Z'));
   expect(today).toBe('2026-12-02');
   expect(calendarDates('2024-03-11', today).hijriDay).toBe(1);
@@ -32,6 +32,12 @@ test('uses Riyadh at the UTC boundary and retains approved date language', () =>
   ] as const;
   for (const [offset, label] of cases)
     expect(calendarDates(addDays(today, offset), today).relative).toBe(label);
+});
+
+test('retains approved calendar copy', () => {
+  const copy = JSON.parse(
+    readFileSync('planning/context/design/copy-deck.json', 'utf8'),
+  );
   expect(calendarCopy.calendar.noRecent).toBe(copy.calendar.noRecent);
   expect(calendarCopy.calendar.month.noEvents).toBe(
     copy.calendar.month.noEvents,
