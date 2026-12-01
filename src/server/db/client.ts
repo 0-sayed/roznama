@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import * as schema from './schema';
 import { logger, safeFailure } from '../logging';
 
 interface PoolEntry {
@@ -34,8 +35,8 @@ export function getPool(databaseUrl: string): Pool {
   return pool;
 }
 
-export function getDb(databaseUrl: string): NodePgDatabase {
-  return drizzle(getPool(databaseUrl));
+export function getDb(databaseUrl: string) {
+  return drizzle(getPool(databaseUrl), { schema });
 }
 
 export async function probeDb(databaseUrl: string): Promise<void> {
