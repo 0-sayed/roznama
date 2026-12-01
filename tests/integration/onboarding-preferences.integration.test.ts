@@ -1,7 +1,15 @@
 import { ok } from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import { defaultChoices } from '../../src/modules/preferences/choices';
 import {
   createOnboardingDrafts,
@@ -20,13 +28,16 @@ import {
   testDatabaseUrl,
 } from './helpers/onboarding-db';
 
-const owner = randomUUID();
-const other = randomUUID();
+let owner: string;
+let other: string;
 const stagedHashes: string[] = [];
 const service = createOnboardingDrafts(db);
 
-beforeAll(async () => {
-  await migrateOnboardingDb();
+beforeAll(migrateOnboardingDb);
+
+beforeEach(async () => {
+  owner = randomUUID();
+  other = randomUUID();
   await db.insert(users).values(
     [owner, other].map((id) => ({
       id,
@@ -37,15 +48,17 @@ beforeAll(async () => {
   );
 });
 
-afterAll(async () => {
+afterEach(async () => {
   if (stagedHashes.length) {
     await db
       .delete(onboardingDrafts)
       .where(inArray(onboardingDrafts.tokenHash, stagedHashes));
+    stagedHashes.length = 0;
   }
   await db.delete(users).where(inArray(users.id, [owner, other]));
-  await closeDb(testDatabaseUrl);
 });
+
+afterAll(() => closeDb(testDatabaseUrl));
 
 async function stage(choices: ReturnType<typeof defaultChoices>) {
   const token = await service.stageDraft(choices);
@@ -70,9 +83,18 @@ describe('account preferences and draft consumption', () => {
       .update(preferences)
       .set({ channel: 'email' })
       .where(eq(preferences.userId, owner));
+    expect(await service.finalizeChoices(owner)).toEqual({
+      choices: defaultChoices(),
+      channel: 'email',
+    });
   });
 
   it('claims once under parallel submission and rejects a different account', async () => {
+    await service.finalizeChoices(owner);
+    await db
+      .update(preferences)
+      .set({ channel: 'email' })
+      .where(eq(preferences.userId, owner));
     const choices = { ...defaultChoices(), effect: [] };
     const token = await stage(choices);
     expect(
@@ -103,7 +125,7 @@ describe('account preferences and draft consumption', () => {
     await service.finalizeChoices(owner, await stage(latest));
     expect(await service.finalizeChoices(owner, old)).toEqual({
       choices: latest,
-      channel: 'email',
+      channel: 'off',
     });
   });
 

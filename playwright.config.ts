@@ -1,6 +1,13 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = process.env.APP_ORIGIN ?? 'http://127.0.0.1:3061';
+const baseURL = new URL(process.env.APP_ORIGIN ?? 'http://127.0.0.1:3061')
+  .origin;
+const fixtureIp =
+  'fd00:' +
+  randomBytes(14)
+    .toString('hex')
+    .replace(/(.{4})(?=.)/g, '$1:');
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -10,7 +17,7 @@ export default defineConfig({
     baseURL,
     headless: true,
     trace: 'retain-on-failure',
-    extraHTTPHeaders: { 'x-roznama-client-ip': '192.0.2.40' },
+    extraHTTPHeaders: { 'x-roznama-client-ip': fixtureIp },
   },
   projects: [
     {

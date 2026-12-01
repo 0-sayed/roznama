@@ -9,6 +9,7 @@ import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { assertSafeTestDatabaseUrl } from '../../../src/server/db/test-safety.ts';
+import { readShellEnv } from '../../../src/server/env/schema.ts';
 import {
   createGoogleFixture,
   googleFixtureClientId,
@@ -36,12 +37,8 @@ const testUrl = assertSafeTestDatabaseUrl(
   process.env.TEST_DATABASE_URL,
   process.env.DATABASE_URL,
 );
-const appOrigin = new URL(process.env.APP_ORIGIN);
-if (
-  appOrigin.hostname !== '127.0.0.1' ||
-  !appOrigin.port ||
-  appOrigin.origin !== process.env.BETTER_AUTH_URL
-) {
+const appOrigin = new URL(readShellEnv(process.env).appOrigin);
+if (appOrigin.hostname !== '127.0.0.1' || !appOrigin.port) {
   throw new Error('Browser fixture requires a canonical loopback origin');
 }
 
