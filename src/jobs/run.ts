@@ -1,5 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
+import { createPortalGet } from '../modules/sources/http';
+import { runSourceFetches } from '../modules/sources/runner';
+import type { RunMode } from '../modules/sources/types';
 import { closeDb, probeDb } from '../server/db/client';
 import { readShellEnv } from '../server/env/schema';
 import { logger, safeFailure } from '../server/logging';
@@ -9,6 +12,7 @@ type JobExit = 0 | 1 | 2;
 
 interface JobDeps {
   ready(): Promise<void>;
+  fetch(mode: RunMode): Promise<boolean>;
   close(): Promise<void>;
   log: Pick<Logger, 'info' | 'error'>;
   newRunId(): string;
@@ -38,8 +42,13 @@ export async function runJob(
   deps.log.info({ event: 'job.started', ...fields }, 'Job started');
 
   let failure: ReturnType<typeof safeFailure> | undefined;
+  let databaseReady = false;
   try {
     await deps.ready();
+    databaseReady = true;
+    if (kind === 'fetch' && !(await deps.fetch(silent ? 'silent' : 'normal'))) {
+      throw new Error('A source did not complete');
+    }
   } catch (error) {
     failure = safeFailure(error);
   } finally {
@@ -52,7 +61,12 @@ export async function runJob(
 
   if (failure) {
     deps.log.error(
-      { event: 'job.failed', ...fields, database: 'unready', ...failure },
+      {
+        event: 'job.failed',
+        ...fields,
+        database: databaseReady ? 'ready' : 'unready',
+        ...failure,
+      },
       'Job failed',
     );
     return 1;
@@ -64,12 +78,40 @@ export async function runJob(
   return 0;
 }
 
-export async function runEntrypoint(kind: JobKind): Promise<void> {
+interface FetchConfig {
+  databaseUrl: string;
+  userAgent: string;
+  fetch: typeof globalThis.fetch;
+}
+
+type Entrypoint =
+  { kind: 'dispatch' } | { kind: 'fetch'; configure: () => FetchConfig };
+
+export async function runEntrypoint(
+  entry: Entrypoint,
+  args = process.argv.slice(2),
+): Promise<void> {
   let databaseUrl: string | undefined;
-  process.exitCode = await runJob(kind, process.argv.slice(2), {
+  let config: FetchConfig | undefined;
+  process.exitCode = await runJob(entry.kind, args, {
     ready() {
-      databaseUrl = readShellEnv(process.env).databaseUrl;
+      if (entry.kind === 'fetch') config = entry.configure();
+      databaseUrl =
+        config?.databaseUrl ?? readShellEnv(process.env).databaseUrl;
       return probeDb(databaseUrl);
+    },
+    async fetch(mode) {
+      if (!config) throw new Error('Source runner is not configured');
+      const { databaseUrl, userAgent, fetch } = config;
+      const result = await runSourceFetches({
+        databaseUrl,
+        mode,
+        now: () => new Date(),
+        log: logger,
+        getForSource: (source, signal) =>
+          createPortalGet(source, { userAgent, signal, fetch }),
+      });
+      return result.ok;
     },
     close() {
       return databaseUrl ? closeDb(databaseUrl) : Promise.resolve();

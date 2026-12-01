@@ -39,15 +39,17 @@ Only the future production fetch runner can contact the official portals. Use fi
 
 ## Runtime
 
-The Arabic shell is at `/`. The database readiness route is at `/api/health`. The local job commands are `pnpm run job:fetch`, `pnpm run job:fetch --silent`, and `pnpm run job:dispatch`. Each probes PostgreSQL and closes its pool before exit.
+The Arabic shell is at `/`. The database readiness route is at `/api/health`. The dispatch stub and fetch job probe PostgreSQL and close their pools before exit.
+
+Start the test database service before you run `pnpm test:integration` or `pnpm job:fetch --silent`. Both commands require a local `roznama_test` database. The local fetch command always uses portal fixtures. Both commands preload a Node guard that allows TCP connections only to literal loopback addresses and blocks external DNS and UDP. This also works on GitHub runners without network namespaces or extra host tools.
 
 Build the production image with `docker build -t roznama:t000 .`. The image listens on port `3000`. The planned VPS Compose deployment under `/opt/roznama` maps `127.0.0.1:3200:3000` behind the existing Caddy and keeps PostgreSQL 17 private.
 
-Run future host schedules from `/opt/roznama` with the deployed app service configuration.
+Run future host schedules from `/opt/roznama` with the deployed app service configuration. The production fetch bundle requires `--live`, `NODE_ENV=production`, and an honest `SOURCE_USER_AGENT`. Add `--silent` for a backfill that records changes without immediate notices.
 
 ```sh
-docker compose -p roznama run --rm --no-deps -T app node /app/jobs/fetch.cjs
-docker compose -p roznama run --rm --no-deps -T app node /app/jobs/fetch.cjs --silent
+docker compose -p roznama run --rm --no-deps -T app node /app/jobs/fetch.cjs --live
+docker compose -p roznama run --rm --no-deps -T app node /app/jobs/fetch.cjs --live --silent
 docker compose -p roznama run --rm --no-deps -T app node /app/jobs/dispatch.cjs
 ```
 

@@ -1,0 +1,90 @@
+{
+  "projects": [
+    {
+      "IdUnique": "fixture-1",
+      "Id": 1,
+      "Title": "استطلاع 1",
+      "SectorId": 1,
+      "AgencyId": 10,
+      "Agency": {
+        "Title": "جهة تجريبية"
+      },
+      "URL": "/ar/Pages/Project.aspx?id=1",
+      "StartDate": "٢٩/٠٥/١٤٤٨",
+      "EndDate": "30/07/1448",
+      "Status": "Valid",
+      "HasResults": false,
+      "AllowComment": true,
+      "RemainDays": 39
+    },
+    {
+      "IdUnique": "fixture-2",
+      "Id": 2,
+      "Title": "استطلاع 2",
+      "SectorId": 1,
+      "AgencyId": 10,
+      "Agency": {
+        "Title": "جهة تجريبية"
+      },
+      "URL": "/ar/Pages/Project.aspx?id=2",
+      "StartDate": "٢٩/٠٥/١٤٤٨",
+      "EndDate": "30/07/1448",
+      "Status": "Valid",
+      "HasResults": false,
+      "AllowComment": true,
+      "RemainDays": 39
+    },
+    {
+      "IdUnique": "fixture-3",
+      "Id": 3,
+      "Title": "استطلاع 3",
+      "SectorId": 1,
+      "AgencyId": 10,
+      "Agency": {
+        "Title": "جهة تجريبية"
+      },
+      "URL": "/ar/Pages/Project.aspx?id=3",
+      "StartDate": "٢٩/٠٥/١٤٤٨",
+      "EndDate": "30/07/1448",
+      "Status": "Valid",
+      "HasResults": false,
+      "AllowComment": true,
+      "RemainDays": 39
+    },
+    {
+      "IdUnique": "fixture-4",
+      "Id": 4,
+      "Title": "استطلاع 4",
+      "SectorId": 1,
+      "AgencyId": 10,
+      "Agency": {
+        "Title": "جهة تجريبية"
+      },
+      "URL": "/ar/Pages/Project.aspx?id=4",
+      "StartDate": "٢٩/٠٥/١٤٤٨",
+      "EndDate": "30/07/1448",
+      "Status": "Valid",
+      "HasResults": false,
+      "AllowComment": true,
+      "RemainDays": 39
+    },
+    {
+      "IdUnique": "fixture-5",
+      "Id": 5,
+      "Title": "استطلاع 5",
+      "SectorId": 1,
+      "AgencyId": 10,
+      "Agency": {
+        "Title": "جهة تجريبية"
+      },
+      "URL": "/ar/Pages/Project.aspx?id=5",
+      "StartDate": "٢٩/٠٥/١٤٤٨",
+      "EndDate": "30/07/1448",
+      "Status": "Valid",
+      "HasResults": false,
+      "AllowComment": true,
+      "RemainDays": 39
+    }
+  ],
+  "TotalSearchResults": "6"
+}

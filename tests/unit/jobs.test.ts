@@ -7,6 +7,7 @@ function fixture() {
   return {
     lines,
     ready: vi.fn(() => Promise.resolve()),
+    fetch: vi.fn(() => Promise.resolve(true)),
     close: vi.fn(() => Promise.resolve()),
     log: createLogger({
       write: (line) => {
@@ -26,6 +27,9 @@ describe('runJob', () => {
     const deps = fixture();
     expect(await runJob(kind, args, deps)).toBe(0);
     expect(deps.ready).toHaveBeenCalledOnce();
+    if (kind === 'fetch')
+      expect(deps.fetch).toHaveBeenCalledExactlyOnceWith(mode);
+    else expect(deps.fetch).not.toHaveBeenCalled();
     expect(deps.close).toHaveBeenCalledOnce();
     expect(deps.lines.map((line) => JSON.parse(line))).toMatchObject([
       { event: 'job.started', job: kind, runId: deps.newRunId(), mode },
