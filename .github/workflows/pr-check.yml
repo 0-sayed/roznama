@@ -1,0 +1,33 @@
+name: PR metadata
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited, synchronize]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const { number, title } = context.payload.pull_request;
+            const conventional = /^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._/-]+\))?!?: \S.*$/;
+            if (!conventional.test(title)) {
+              core.setFailed('Use a conventional PR title, such as chore: bootstrap project.');
+              return;
+            }
+            for (let attempt = 1; attempt <= 6; attempt++) {
+              const { data } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
+              if (data.mergeable === true) return;
+              if (data.mergeable === false) {
+                core.setFailed('Resolve the merge conflicts and push the fix.');
+                return;
+              }
+              if (attempt < 6) await new Promise((resolve) => setTimeout(resolve, 2000));
+            }
+            core.setFailed('GitHub is still computing mergeability. Rerun this check.');
