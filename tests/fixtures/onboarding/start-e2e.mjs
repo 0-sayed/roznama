@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createECDH, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -146,6 +146,12 @@ try {
   });
   manifestCreated = true;
 
+  const vapid = createECDH('prime256v1');
+  const vapidPublicKey = vapid.generateKeys().toString('base64url');
+  const vapidPrivateKey = Buffer.alloc(32);
+  const scalar = vapid.getPrivateKey();
+  scalar.copy(vapidPrivateKey, vapidPrivateKey.length - scalar.length);
+
   const child = spawn(
     process.execPath,
     [
@@ -160,6 +166,9 @@ try {
         PORT: appOrigin.port,
         DATABASE_URL: testUrl,
         BETTER_AUTH_SECRET: randomUUID() + randomUUID(),
+        VAPID_SUBJECT: 'mailto:fixture@example.test',
+        VAPID_PUBLIC_KEY: vapidPublicKey,
+        VAPID_PRIVATE_KEY: vapidPrivateKey.toString('base64url'),
         GOOGLE_CLIENT_ID: googleFixtureClientId,
         GOOGLE_CLIENT_SECRET: 'fixture-google-secret',
         SMTP_HOST: '127.0.0.1',

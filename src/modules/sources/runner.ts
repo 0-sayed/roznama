@@ -2,6 +2,7 @@ import { desc, eq, sql } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
 import type { Logger } from 'pino';
 import { getPool, type getDb } from '../../server/db/client';
+import { withReminderFetchBatch } from '../reminders/batches';
 import { sources, sourceRuns } from '../../server/db/schema';
 import { addDays, riyadhDay } from './dates';
 import { commitCompleteSnapshot, finishIncompleteRun } from './ingest';
@@ -50,12 +51,19 @@ async function lockedFetch(
   source: SourceId,
   slot: Date,
   signal: AbortSignal,
-  options: FetchOptions,
+  options: FetchOptions & { reminderBatchId: string },
 ): Promise<Status> {
   const { mode, now, getForSource, log } = options;
   let run: StartedSourceRun | undefined;
   try {
-    const selection = await beginSourceRun(client, source, mode, slot, now());
+    const selection = await beginSourceRun(
+      client,
+      source,
+      mode,
+      slot,
+      now(),
+      options.reminderBatchId,
+    );
     if (selection.status !== 'started') return selection.status;
     run = selection.run;
     const transport = getForSource(source, signal);
@@ -133,7 +141,7 @@ async function lockedFetch(
 async function runSource(
   source: SourceId,
   slot: Date,
-  options: FetchOptions,
+  options: FetchOptions & { reminderBatchId: string },
 ): Promise<Status> {
   const controller = new AbortController();
   const abort = () => {
@@ -191,6 +199,16 @@ async function runSource(
 }
 
 export async function runSourceFetches(options: FetchOptions) {
+  return withReminderFetchBatch(
+    getPool(options.databaseUrl),
+    options.now,
+    (reminderBatchId) => runFetchBatch({ ...options, reminderBatchId }),
+  );
+}
+
+async function runFetchBatch(
+  options: FetchOptions & { reminderBatchId: string },
+) {
   const { last } = slotsAt(options.now());
   const results: Record<SourceId, Status> = {
     uqn: 'failed',

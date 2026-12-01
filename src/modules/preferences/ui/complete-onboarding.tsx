@@ -1,9 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { calendarCopy } from '../../calendar/copy';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { setupCopy } from '../../reminders/copy';
+import { NotificationSetup } from '../../reminders/ui/notification-setup';
 import { consultationSectors, gazetteCategories } from '../../sources/taxonomy';
 import { choicesSchema, type Choices, type SourceGroup } from '../choices';
 import { leadTimeLabel, onboardingCopy as copy } from '../onboarding-copy';
@@ -59,9 +60,17 @@ function Readback({ choices }: { choices: Choices }) {
   );
 }
 
+const completed = z.object({
+  choices: choicesSchema,
+  savedDraft: z.boolean(),
+  channel: z.enum(['off', 'email', 'push']),
+  publicVapidKey: z.string().nullable(),
+  emailAvailable: z.boolean(),
+});
+
 export function CompleteOnboarding({ google }: { google: boolean }) {
   const [result, setResult] = useState<
-    { choices: Choices; savedDraft: boolean } | 'error' | null
+    z.infer<typeof completed> | 'error' | null
   >(null);
 
   useEffect(() => {
@@ -74,13 +83,10 @@ export function CompleteOnboarding({ google }: { google: boolean }) {
           body: '{}',
         });
         if (!response.ok) throw new Error('Setup completion failed');
-        const data = z
-          .object({ choices: choicesSchema, savedDraft: z.boolean() })
-          .parse(await response.json());
+        const data = completed.parse(await response.json());
         if (mounted) {
           setResult({
-            choices: data.choices,
-            savedDraft: data.savedDraft,
+            ...data,
           });
           clearDraftState();
         }
@@ -95,7 +101,9 @@ export function CompleteOnboarding({ google }: { google: boolean }) {
   }, []);
 
   return (
-    <OnboardingShell title={copy.signin.title}>
+    <OnboardingShell
+      title={result && result !== 'error' ? setupCopy.title : copy.signin.title}
+    >
       {result === 'error' ? (
         <div>
           <p role="alert" className="onboarding-error">
@@ -113,10 +121,12 @@ export function CompleteOnboarding({ google }: { google: boolean }) {
               {google ? copy.googleToast : copy.otpToast}
             </p>
           )}
+          <NotificationSetup
+            channel={result.channel}
+            publicVapidKey={result.publicVapidKey}
+            emailAvailable={result.emailAvailable}
+          />
           <Readback choices={result.choices} />
-          <Link className="onboarding-button" href="/calendar" prefetch={false}>
-            {calendarCopy.openCalendar}
-          </Link>
         </>
       ) : (
         <p role="status" className="onboarding-small">

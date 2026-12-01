@@ -31,6 +31,9 @@ export function installSourceDatabaseHooks() {
       await tx.execute(sql`delete from events`);
       await tx.execute(sql`delete from source_items`);
       await tx.execute(sql`delete from source_runs`);
+      await tx.execute(
+        sql`delete from reminder_fetch_batches where not exists (select 1 from change_deliveries where batch_id = reminder_fetch_batches.id)`,
+      );
       await tx.execute(sql`delete from source_fetch_requests`);
       await tx.execute(sql`update sources set last_success_at = null, last_attempt_at = null,
         blocked_until = null, coverage = '{}'::jsonb`);

@@ -772,3 +772,92 @@ button:disabled {
   font-size: 14.5px;
   line-height: 1.65;
 }
+
+.notification-banner {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  padding: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 6px 24px var(--shade);
+  color: var(--ink);
+  text-decoration: none;
+}
+.notification-banner-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--accent);
+}
+.notification-banner-content,
+.notification-banner-text {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.notification-banner-content {
+  flex: 1;
+}
+.notification-banner-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.notification-banner-heading span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.notification-banner-text {
+  display: block;
+  margin-block-start: 0.25rem;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.notification-setup {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.notification-setup-lead,
+.notification-setup .onboarding-note {
+  margin: 0;
+}
+
+.notification-setup-steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
+.notification-setup-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.notification-setup-steps li + li {
+  border-block-start: 1px solid var(--line);
+}
+
+.notification-setup-steps li::before {
+  content: '';
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  flex: none;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}

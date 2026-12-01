@@ -8,6 +8,7 @@ function fixture() {
     lines,
     ready: vi.fn(() => Promise.resolve()),
     fetch: vi.fn(() => Promise.resolve(true)),
+    dispatch: vi.fn(() => Promise.resolve()),
     close: vi.fn(() => Promise.resolve()),
     log: createLogger({
       write: (line) => {

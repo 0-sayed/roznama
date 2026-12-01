@@ -7,7 +7,10 @@ import { choicesSchema, defaultChoices } from './choices';
 export type PreferencesDb = Pick<ReturnType<typeof getDb>, 'select' | 'insert'>;
 const choicesVersion = 1;
 
-export async function readPreferences(db: PreferencesDb, userId: string) {
+export async function readPreferences(
+  db: Pick<PreferencesDb, 'select'>,
+  userId: string,
+) {
   const [row] = await db
     .select()
     .from(preferences)

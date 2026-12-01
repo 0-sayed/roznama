@@ -29,6 +29,7 @@ import {
 } from '@/modules/calendar/ui/event-card';
 import { calendarDates } from '@/modules/calendar/dates';
 import { calendarMonthHref, readCalendarView } from '@/modules/calendar/view';
+import { ForegroundBanner } from '@/modules/reminders/ui/foreground-banner';
 import { OnboardingShell } from '@/modules/preferences/ui/onboarding-shell';
 import { addDays, riyadhDay } from '@/modules/sources/dates';
 import { readSourceHealth } from '@/modules/sources/runner';
@@ -118,6 +119,9 @@ export default async function CalendarPage({
   return (
     <OnboardingShell title={copy.title}>
       <div className="calendar">
+        {owner.channel === 'push' && (
+          <ForegroundBanner after={now.toISOString()} push />
+        )}
         <CalendarStatus sources={health} />
         {empty ? (
           <CalendarEmpty healthy={calendarHealthy(health)} />

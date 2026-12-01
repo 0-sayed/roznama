@@ -357,7 +357,7 @@ test('calendar lists apply saved choices, dates and ties', async ({
   await expect(heading).toContainText('هـ');
   await expect(
     heading
-      .locator('[data-event-type]')
+      .locator('[data-event-type]:not([data-event-type="reminder"])')
       .evaluateAll((nodes) =>
         nodes.map((node) => node.getAttribute('data-event-type')),
       ),
@@ -531,7 +531,7 @@ test('month view uses Riyadh defaults, dates and the selected agenda', async ({
   await expect(selected).toContainText('هـ');
   await expect(
     selected
-      .locator('[data-event-type]')
+      .locator('[data-event-type]:not([data-event-type="reminder"])')
       .evaluateAll((nodes) =>
         nodes.map((node) => node.getAttribute('data-event-type')),
       ),
@@ -544,7 +544,10 @@ test('month view uses Riyadh defaults, dates and the selected agenda', async ({
     'consultation_open',
   ]);
   const todayCell = page.locator('[data-cell-day="' + today + '"]');
-  await expect(todayCell).toHaveAccessibleName(/أحداث: 6/);
+  const agendaCount = await selected.locator('[data-event-type]').count();
+  await expect(todayCell).toHaveAccessibleName(
+    new RegExp('أحداث: ' + agendaCount.toString() + '،'),
+  );
   await expect(todayCell.locator('.calendar-cell-hijri')).toHaveText(/\d+/);
   await capture(page, testInfo, 'month');
   const emptyCell = grid

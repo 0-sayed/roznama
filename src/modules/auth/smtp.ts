@@ -1,11 +1,14 @@
 import nodemailer from 'nodemailer';
+import type { Socket } from 'node:net';
 import type { optionalAuthProvider } from '../../server/env/schema';
 import { emailAddress } from './identity';
 import type { LoginCodeTransport } from './email-otp';
 
-type SmtpEnv = NonNullable<ReturnType<typeof optionalAuthProvider<'email'>>>;
+export type SmtpEnv = NonNullable<
+  ReturnType<typeof optionalAuthProvider<'email'>>
+>;
 
-export function createSmtpTransport(env: SmtpEnv): LoginCodeTransport {
+export function createSmtpRelay(env: SmtpEnv, connection?: Socket) {
   const from = emailAddress.safeParse(env.SMTP_FROM);
   if (!from.success) throw new Error('Invalid environment: SMTP_FROM');
   const port = Number(env.SMTP_PORT);
@@ -18,10 +21,16 @@ export function createSmtpTransport(env: SmtpEnv): LoginCodeTransport {
     connectionTimeout: 5000,
     greetingTimeout: 5000,
     socketTimeout: 10000,
+    connection,
   });
+  return { transport, from: from.data };
+}
+
+export function createSmtpTransport(env: SmtpEnv): LoginCodeTransport {
+  const { transport, from } = createSmtpRelay(env);
   return async ({ email, otp }) => {
     await transport.sendMail({
-      from: from.data,
+      from,
       to: email,
       subject: 'رمز الدخول إلى روزنامة الأنظمة',
       text: 'رمز الدخول: ' + otp,

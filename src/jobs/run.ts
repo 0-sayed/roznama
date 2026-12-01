@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Logger } from 'pino';
 import { createPortalGet } from '../modules/sources/http';
 import { runSourceFetches } from '../modules/sources/runner';
+import { runDispatch } from '../modules/reminders/dispatch';
 import type { RunMode } from '../modules/sources/types';
 import { closeDb, probeDb } from '../server/db/client';
 import { readShellEnv } from '../server/env/schema';
@@ -13,6 +14,7 @@ type JobExit = 0 | 1 | 2;
 interface JobDeps {
   ready(): Promise<void>;
   fetch(mode: RunMode): Promise<boolean>;
+  dispatch(): Promise<void>;
   close(): Promise<void>;
   log: Pick<Logger, 'info' | 'error'>;
   newRunId(): string;
@@ -46,6 +48,7 @@ export async function runJob(
   try {
     await deps.ready();
     databaseReady = true;
+    if (kind === 'dispatch') await deps.dispatch();
     if (kind === 'fetch' && !(await deps.fetch(silent ? 'silent' : 'normal'))) {
       throw new Error('A source did not complete');
     }
@@ -112,6 +115,10 @@ export async function runEntrypoint(
           createPortalGet(source, { userAgent, signal, fetch }),
       });
       return result.ok;
+    },
+    async dispatch() {
+      if (!databaseUrl) throw new Error('Dispatch database unavailable');
+      await runDispatch({ databaseUrl, clock: () => new Date(), log: logger });
     },
     close() {
       return databaseUrl ? closeDb(databaseUrl) : Promise.resolve();

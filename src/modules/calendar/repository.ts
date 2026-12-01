@@ -6,7 +6,7 @@ import type { Day, EventType } from '../sources/types';
 import type { getDb } from '../../server/db/client';
 import { events, sourceChanges, sourceItems } from '../../server/db/schema';
 
-export type CalendarDb = ReturnType<typeof getDb>;
+export type CalendarDb = Pick<ReturnType<typeof getDb>, 'select'>;
 export type CalendarOwner = NonNullable<
   Awaited<ReturnType<typeof readPreferences>>
 > & { userId: string };
@@ -114,8 +114,16 @@ export async function readFilteredEvents(
   db: CalendarDb,
   owner: CalendarOwner,
   window: EventWindow = {},
+  itemIds?: string[],
 ): Promise<CalendarEvent[]> {
-  return (await eventQuery(db).where(eventFilter(owner, window))).map(toEvent);
+  return (
+    await eventQuery(db).where(
+      and(
+        eventFilter(owner, window),
+        itemIds && inArray(sourceItems.id, itemIds),
+      ),
+    )
+  ).map(toEvent);
 }
 
 export async function hasFilteredEvents(
