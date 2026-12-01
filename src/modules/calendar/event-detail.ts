@@ -60,8 +60,8 @@ export function eventDetail(
     rows.push({
       label: copy.labels.consultationPeriod,
       values: [
-        copy.periodFrom.replace('{date}', relatedDay(evidence.opening)),
-        copy.periodTo.replace('{date}', relatedDay(evidence.closing)),
+        copy.periodFrom.replace('{date}', fullDay(evidence.opening)),
+        copy.periodTo.replace('{date}', fullDay(evidence.closing)),
       ],
     });
     if (closingChange) {

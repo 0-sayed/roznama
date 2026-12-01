@@ -19,6 +19,7 @@ import {
 export type CalendarScenario =
   | 'populated'
   | 'recent-only'
+  | 'historical-only'
   | 'upcoming-only'
   | 'empty'
   | 'stale'
@@ -295,6 +296,7 @@ export async function seedCalendar(
       await consultation('sector', 1, 3, 'active', true, '2');
     }
     if (scenario === 'recent-only') await gazette('yesterday', -1);
+    if (scenario === 'historical-only') await gazette('tooOld', -31);
     if (scenario === 'upcoming-only' || scenario === 'stale')
       await gazette('tomorrow', 1);
   });

@@ -78,7 +78,7 @@ export default async function CalendarPage({
       : reminders.cards.map((card) => ({ kind: 'reminder' as const, card }))),
   ];
   const empty = month
-    ? !firstOther && !secondOther
+    ? entries.length === 0 && !firstOther && !secondOther
     : entries.length === 0 && !firstOther && reminders.cards.length === 0;
   const copy = calendarCopy.calendar;
   let contents = (

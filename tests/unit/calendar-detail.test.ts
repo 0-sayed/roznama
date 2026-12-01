@@ -116,8 +116,8 @@ test.each([
   (state, allowComment, action) => {
     const source: SourceEvidence = {
       source: 'istitlaa',
-      opening: '2026-11-25',
-      closing: today,
+      opening: '2026-12-30',
+      closing: '2027-01-04',
       state,
       allowComment,
       portalStatus: state,
@@ -139,7 +139,10 @@ test.each([
     });
     expect(
       opening.rows.find(({ label }) => label === 'فترة الاستطلاع')?.values,
-    ).toHaveLength(2);
+    ).toEqual([
+      expect.stringContaining('2026'),
+      expect.stringContaining('2027'),
+    ]);
     expect(
       closing.rows.find(({ label }) => label === 'تغيّر الموعد')?.values,
     ).toHaveLength(2);

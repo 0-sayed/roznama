@@ -112,6 +112,30 @@ test('calendar entry guards anonymous users', async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in$/);
 });
 
+test('historical month opens when both lists are empty', async ({
+  page,
+  baseURL,
+}) => {
+  const { records } = await openCalendar(
+    page,
+    requiredFixture(baseURL),
+    'historical-only',
+  );
+  await expect(
+    page.getByRole('heading', { name: 'ما فيه أحداث جديدة الحين' }),
+  ).toBeVisible();
+  const { day, title } = requiredFixture(records.tooOld);
+  await page.goto(
+    '/calendar?view=month&month=' + day.slice(0, 7) + '&day=' + day,
+  );
+  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(
+    page
+      .locator('section[data-day="' + day + '"]')
+      .getByText(title, { exact: true }),
+  ).toBeVisible();
+});
+
 if (process.env.T003_DETECTOR === '1') {
   test.use({
     launchOptions: {
