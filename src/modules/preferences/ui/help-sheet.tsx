@@ -1,0 +1,50 @@
+'use client';
+
+import {
+  Button,
+  Dialog,
+  DialogTrigger,
+  Heading,
+  Modal,
+  ModalOverlay,
+} from 'react-aria-components';
+import { onboardingCopy as copy } from '../onboarding-copy';
+
+export type HelpId = keyof typeof copy.terms.entries;
+
+export function HelpSheet({
+  id,
+  label,
+  compact = false,
+}: {
+  id: HelpId;
+  label: string;
+  compact?: boolean;
+}) {
+  const help = copy.terms.entries[id];
+  return (
+    <DialogTrigger>
+      <Button
+        aria-label={label}
+        className={compact ? 'onboarding-help' : 'onboarding-link'}
+      >
+        {compact ? copy.builder.helpMark : label}
+      </Button>
+      <ModalOverlay isDismissable className="onboarding-overlay">
+        <Modal className="onboarding-sheet">
+          <Dialog>
+            {({ close }) => (
+              <>
+                <Heading slot="title">{help.title}</Heading>
+                <p>{help.body}</p>
+                <Button className="onboarding-button" onPress={close}>
+                  {copy.terms.dismiss}
+                </Button>
+              </>
+            )}
+          </Dialog>
+        </Modal>
+      </ModalOverlay>
+    </DialogTrigger>
+  );
+}

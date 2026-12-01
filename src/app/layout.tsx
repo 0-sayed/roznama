@@ -1,3 +1,7 @@
+import '@fontsource/ibm-plex-sans-arabic/arabic-400.css';
+import '@fontsource/ibm-plex-sans-arabic/arabic-500.css';
+import '@fontsource/ibm-plex-sans-arabic/arabic-600.css';
+import '@fontsource/readex-pro/arabic-600.css';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import './globals.css';

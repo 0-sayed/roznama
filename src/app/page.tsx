@@ -1,16 +1,27 @@
-import { getServerEnv } from '@/server/env/next';
+import Link from 'next/link';
+import { onboardingCopy as copy } from '@/modules/preferences/onboarding-copy';
+import { HomeHint } from '@/modules/preferences/ui/home-hint';
+import { OnboardingShell } from '@/modules/preferences/ui/onboarding-shell';
 
-export const dynamic = 'force-dynamic';
-
-export default function Home() {
-  getServerEnv();
+export default function HomePage() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-3xl items-center px-5 py-10 sm:px-8">
-      <div className="w-full rounded-2xl border border-[var(--line)] bg-[var(--surface)] py-9 ps-6 pe-6 sm:py-12 sm:ps-10 sm:pe-10">
-        <h1 className="text-start text-2xl leading-relaxed font-semibold sm:text-3xl">
-          روزنامة الأنظمة السعودية
-        </h1>
-      </div>
-    </main>
+    <OnboardingShell
+      title={copy.home.title}
+      home
+      actions={
+        <>
+          <Link className="onboarding-button" href="/build" prefetch={false}>
+            {copy.home.start}
+          </Link>
+          <p className="onboarding-small">{copy.home.footer}</p>
+          <Link className="onboarding-link" href="/sign-in" prefetch={false}>
+            تسجيل الدخول
+          </Link>
+        </>
+      }
+    >
+      <p className="onboarding-lead">{copy.home.lead}</p>
+      <HomeHint />
+    </OnboardingShell>
   );
 }

@@ -92,10 +92,10 @@ const groups = {
 
 type Feature = keyof typeof groups;
 
-export function requireFeatureEnv(
-  feature: Feature,
+export function requireFeatureEnv<F extends Feature>(
+  feature: F,
   input: EnvInput,
-): Readonly<Record<string, string>> {
+): Readonly<Record<(typeof groups)[F][number], string>> {
   const values: Record<string, string> = {};
   const invalid: string[] = [];
   for (const key of groups[feature]) {
@@ -112,5 +112,19 @@ export function requireFeatureEnv(
   }
   if (invalid.length)
     throw new Error(`Invalid environment: ${invalid.join(', ')}`);
-  return values;
+  return values as Record<(typeof groups)[F][number], string>;
+}
+
+export function optionalAuthProvider<F extends 'google' | 'email'>(
+  feature: F,
+  input: EnvInput,
+) {
+  if (
+    !groups[feature].some(
+      (key) => key !== 'BETTER_AUTH_SECRET' && input[key]?.trim(),
+    )
+  ) {
+    return undefined;
+  }
+  return requireFeatureEnv(feature, input);
 }

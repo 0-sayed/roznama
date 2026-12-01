@@ -1,10 +1,14 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema.json",
-  "entry": ["scripts/*.mjs", "src/jobs/{fetch,dispatch}.ts"],
+  "entry": [
+    "scripts/*.mjs",
+    "src/jobs/{fetch,dispatch}.ts",
+    "tests/fixtures/onboarding/{start-e2e,google-fetch-preload}.mjs"
+  ],
   "project": [
     "src/**/*.{ts,tsx,css}",
     "scripts/*.mjs",
-    "tests/**/*.ts",
+    "tests/**/*.{ts,mjs}",
     "*.config.{ts,mjs}"
   ],
   "ignoreDependencies": ["tsx"],

@@ -1,0 +1,187 @@
+import { execFile, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { Pool } from 'pg';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { assertSafeTestDatabaseUrl } from '../../../src/server/db/test-safety.ts';
+import { readShellEnv } from '../../../src/server/env/schema.ts';
+import {
+  createGoogleFixture,
+  googleFixtureClientId,
+  googleTokenEndpoint,
+} from './fake-google.mjs';
+import { startSmtpFixture } from './smtp-fixture.mjs';
+
+const providers = [
+  'BETTER_AUTH_SECRET',
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASSWORD',
+  'SMTP_FROM',
+];
+if (providers.some((name) => process.env[name]?.trim())) {
+  throw new Error(
+    'Clear inherited provider configuration before starting the browser fixtures',
+  );
+}
+
+const testUrl = assertSafeTestDatabaseUrl(
+  process.env.TEST_DATABASE_URL,
+  process.env.DATABASE_URL,
+);
+const appOrigin = new URL(readShellEnv(process.env).appOrigin);
+if (appOrigin.hostname !== '127.0.0.1' || !appOrigin.port) {
+  throw new Error('Browser fixture requires a canonical loopback origin');
+}
+
+const pool = new Pool({ connectionString: testUrl });
+try {
+  const client = await pool.connect();
+  try {
+    await client.query('select pg_advisory_lock(71001)');
+    try {
+      await migrate(drizzle(client), { migrationsFolder: 'drizzle' });
+    } finally {
+      await client.query('select pg_advisory_unlock(71001)');
+    }
+  } finally {
+    client.release();
+  }
+} finally {
+  await pool.end();
+}
+
+const root = process.env.T001_EVIDENCE_DIR ?? '/tmp/roznama-t001-evidence';
+await mkdir(root, { recursive: true });
+const runtime = await mkdtemp(join(root, 'auth-fixture-'));
+const manifest = join(root, 'fixtures-' + appOrigin.port + '.json');
+const certificate = join(runtime, 'certificate.pem');
+const privateKey = join(runtime, 'key.pem');
+const key = randomUUID();
+const google = createGoogleFixture();
+let smtp;
+let control;
+let manifestCreated = false;
+
+try {
+  await promisify(execFile)('openssl', [
+    'req',
+    '-x509',
+    '-newkey',
+    'rsa:2048',
+    '-nodes',
+    '-days',
+    '1',
+    '-subj',
+    '/CN=127.0.0.1',
+    '-addext',
+    'subjectAltName=IP:127.0.0.1',
+    '-keyout',
+    privateKey,
+    '-out',
+    certificate,
+  ]);
+  smtp = await startSmtpFixture({
+    key: await readFile(privateKey),
+    cert: await readFile(certificate),
+  });
+  control = createServer(async (request, response) => {
+    response.setHeader('Content-Type', 'application/json');
+    if (request.method !== 'POST' || request.headers['x-fixture-key'] !== key) {
+      response.writeHead(403).end('{}');
+      return;
+    }
+    try {
+      const chunks = [];
+      let length = 0;
+      for await (const chunk of request) {
+        length += chunk.length;
+        if (length > 8192) throw new Error('Fixture input is too large');
+        chunks.push(chunk);
+      }
+      const input = Buffer.concat(chunks).toString('utf8');
+      if (request.url === '/google/token') {
+        const token = await google.fetch(googleTokenEndpoint, {
+          method: 'POST',
+          body: input,
+        });
+        response.writeHead(token.status).end(await token.text());
+      } else if (request.url === '/google/authorize') {
+        const { url, profile } = JSON.parse(input);
+        if (!profile.email?.endsWith('@example.test'))
+          throw new Error('Synthetic profile required');
+        const target = google.authorize(url, profile);
+        if (
+          target.origin !== appOrigin.origin ||
+          target.pathname !== '/api/auth/callback/google'
+        ) {
+          throw new Error('Unexpected fixture callback');
+        }
+        response.end(JSON.stringify({ callback: target.href }));
+      } else if (request.url === '/smtp/code') {
+        const { email } = JSON.parse(input);
+        const otp = smtp.take(email);
+        response.writeHead(otp ? 200 : 404).end(JSON.stringify({ otp }));
+      } else {
+        response.writeHead(404).end('{}');
+      }
+    } catch {
+      response.writeHead(400).end('{}');
+    }
+  });
+  control.listen(0, '127.0.0.1');
+  await once(control, 'listening');
+  const { port } = control.address();
+  await writeFile(manifest, JSON.stringify({ port, key }), {
+    mode: 0o600,
+    flag: 'wx',
+  });
+  manifestCreated = true;
+
+  const child = spawn(
+    process.execPath,
+    [
+      '--import',
+      resolve('tests/fixtures/onboarding/google-fetch-preload.mjs'),
+      '.next/standalone/server.js',
+    ],
+    {
+      env: {
+        ...process.env,
+        HOSTNAME: '127.0.0.1',
+        PORT: appOrigin.port,
+        DATABASE_URL: testUrl,
+        BETTER_AUTH_SECRET: randomUUID() + randomUUID(),
+        GOOGLE_CLIENT_ID: googleFixtureClientId,
+        GOOGLE_CLIENT_SECRET: 'fixture-google-secret',
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: String(smtp.port),
+        SMTP_USER: 'fixture',
+        SMTP_PASSWORD: 'fixture-password',
+        SMTP_FROM: 'fixture@example.test',
+        NODE_EXTRA_CA_CERTS: certificate,
+        ROZNAMA_FIXTURE_ORIGIN: 'http://127.0.0.1:' + port,
+        ROZNAMA_FIXTURE_KEY: key,
+      },
+      stdio: 'inherit',
+    },
+  );
+  const stop = () => child.kill('SIGTERM');
+  process.once('SIGTERM', stop);
+  process.once('SIGINT', stop);
+  const [status] = await once(child, 'exit');
+  process.exitCode = status ?? 0;
+} finally {
+  if (control) await new Promise((finish) => control.close(finish));
+  if (smtp) await smtp.close();
+  if (manifestCreated) await rm(manifest);
+  await rm(runtime, { recursive: true, force: true });
+}

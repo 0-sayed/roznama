@@ -1,12 +1,24 @@
+import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = process.env.APP_ORIGIN ?? 'http://127.0.0.1:3061';
+const baseURL = new URL(process.env.APP_ORIGIN ?? 'http://127.0.0.1:3061')
+  .origin;
+const fixtureIp =
+  'fd00:' +
+  randomBytes(14)
+    .toString('hex')
+    .replace(/(.{4})(?=.)/g, '$1:');
 
 export default defineConfig({
   testDir: './tests/e2e',
   workers: 1,
   reporter: 'line',
-  use: { baseURL, headless: true, trace: 'retain-on-failure' },
+  use: {
+    baseURL,
+    headless: true,
+    trace: 'retain-on-failure',
+    extraHTTPHeaders: { 'x-roznama-client-ip': fixtureIp },
+  },
   projects: [
     {
       name: 'chromium-desktop',
@@ -25,7 +37,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'pnpm start',
+    command: 'node tests/fixtures/onboarding/start-e2e.mjs',
     url: baseURL + '/api/health',
     reuseExistingServer: false,
     timeout: 30000,
