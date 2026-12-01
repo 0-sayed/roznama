@@ -1,7 +1,6 @@
 import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 import { addDays, riyadhDay } from '../../src/modules/sources/dates';
@@ -57,7 +56,7 @@ async function detectLivePage(page: Page, state: string) {
     stderr: string;
   }>((resolve) => {
     execFile(
-      join(homedir(), '.codex/skills/impeccable/scripts/impeccable'),
+      IMPECCABLE_BIN,
       ['detect', '--cdp', '9223', '--target', page.url(), '--json'],
       { timeout: 30_000 },
       (error, stdout, stderr) => {
