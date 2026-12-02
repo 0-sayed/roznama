@@ -2,10 +2,6 @@ import { createHash, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterEach, expect, it, vi } from 'vitest';
 import * as feedRoute from '../../src/app/cal/[file]/route';
-import {
-  readCalendarOwner,
-  readFilteredEvents,
-} from '../../src/modules/calendar/repository';
 import { writeFeedId } from '../../src/modules/feeds/repository';
 import { signFeedId } from '../../src/modules/feeds/token';
 import { defaultChoices } from '../../src/modules/preferences/choices';
@@ -49,16 +45,11 @@ it('serves_only_filtered_events_and_rejects_revoked_ids', async () => {
         }),
         { params: Promise.resolve({ file }) },
       );
-    async function checkFiltered(file: string) {
-      const owner = requiredFixture(await readCalendarOwner(db, id));
-      const expected = (await readFilteredEvents(db, owner))
-        .map(
-          ({ id: eventId }) =>
-            createHash('sha256').update(eventId).digest('base64url') +
-            '@roznama',
-        )
-        .sort();
-      expect(expected.length).toBeGreaterThan(0);
+    const uid = (fixtureKey: string) =>
+      createHash('sha256')
+        .update(requiredFixture(fixture.records[fixtureKey]).id)
+        .digest('base64url') + '@roznama';
+    async function checkFiltered(file: string, closeOnly = false) {
       const response = await read(file);
       expect(response.status).toBe(200);
       expect(response.headers.get('content-type')).toBe(
@@ -69,7 +60,13 @@ it('serves_only_filtered_events_and_rejects_revoked_ids', async () => {
       const actual = [...ics.matchAll(/^UID:(.+)\r$/gm)]
         .map((match) => match[1])
         .sort();
-      expect(actual).toEqual(expected);
+      const closing = ['sameDayClose', 'closedClose', 'revisionClose'];
+      const other = ['known', 'knownEffect', 'sameDayOpen'];
+      for (const included of closeOnly ? closing : [...closing, ...other])
+        expect(actual).toContain(uid(included));
+      const excluded = ['excluded', 'unclassified', 'sectorClose'];
+      for (const key of closeOnly ? [...excluded, ...other] : excluded)
+        expect(actual).not.toContain(uid(key));
       expect(ics).not.toContain('@example.test\r\n');
     }
     await checkFiltered(encoded + '.ics');
@@ -88,7 +85,7 @@ it('serves_only_filtered_events_and_rejects_revoked_ids', async () => {
         now,
       ),
     );
-    await checkFiltered(encoded + '.ics');
+    await checkFiltered(encoded + '.ics', true);
     expect(await write('open')).toBe(current);
     for (const invalid of [
       signFeedId(current, key + '-wrong') + '.ics',
@@ -103,7 +100,7 @@ it('serves_only_filtered_events_and_rejects_revoked_ids', async () => {
     expect(
       (await read(encoded + '.ics', 'fixture-session=opaque')).status,
     ).toBe(404);
-    await checkFiltered(signFeedId(replacement, key) + '.ics');
+    await checkFiltered(signFeedId(replacement, key) + '.ics', true);
     expect('POST' in feedRoute).toBe(false);
   } finally {
     await db.delete(users).where(eq(users.id, id));
