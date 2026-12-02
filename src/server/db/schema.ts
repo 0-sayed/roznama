@@ -128,6 +128,14 @@ export const preferences = pgTable(
   ],
 );
 
+export const calendarFeeds = pgTable('calendar_feeds', {
+  userId: text('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  feedId: uuid('feed_id').notNull().unique(),
+  issuedAt: time('issued_at').notNull(),
+});
+
 export const onboardingDrafts = pgTable(
   'onboarding_drafts',
   {

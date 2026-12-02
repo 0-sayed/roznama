@@ -61,6 +61,7 @@ test('orders one timeline in all views', () => {
       taxonomyId: null,
       title: id,
       officialUrl: 'https://official.invalid/',
+      lastObservedAt: new Date('2026-12-01T00:00:00Z'),
       schedulable: false,
       scheduleVersion: 1,
       closingChange: null,

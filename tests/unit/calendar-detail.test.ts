@@ -25,6 +25,7 @@ function record(
     entity: 'جهة رسمية',
     taxonomyId: evidence.source === 'uqn' ? 'rules-and-regulations' : '1',
     officialUrl,
+    lastObservedAt: new Date('2026-12-01T00:00:00Z'),
     scheduleVersion: 1,
     schedulable: true,
     closingChange: null,

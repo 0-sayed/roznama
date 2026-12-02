@@ -117,7 +117,19 @@ export default async function CalendarPage({
     );
   }
   return (
-    <OnboardingShell title={copy.title}>
+    <OnboardingShell
+      title={copy.title}
+      headerAction={
+        <Link
+          href="/settings"
+          prefetch={false}
+          className="settings-gear"
+          aria-label={copy.settingsAria}
+        >
+          <span aria-hidden="true">⚙</span>
+        </Link>
+      }
+    >
       <div className="calendar">
         {owner.channel === 'push' && (
           <ForegroundBanner after={now.toISOString()} push />

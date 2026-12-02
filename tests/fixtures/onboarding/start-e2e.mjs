@@ -1,7 +1,15 @@
 import { execFile, spawn } from 'node:child_process';
 import { createECDH, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -66,6 +74,9 @@ const manifest = join(root, 'fixtures-' + appOrigin.port + '.json');
 const certificate = join(runtime, 'certificate.pem');
 const privateKey = join(runtime, 'key.pem');
 const key = randomUUID();
+const t005Evidence =
+  process.env.ROZNAMA_T005_EVIDENCE === '/tmp/roznama-t005-evidence';
+const appLogPath = join(runtime, 'app.log');
 const google = createGoogleFixture();
 let smtp;
 let control;
@@ -126,6 +137,36 @@ try {
           throw new Error('Unexpected fixture callback');
         }
         response.end(JSON.stringify({ callback: target.href }));
+      } else if (request.url === '/t005/feed-log' && t005Evidence) {
+        const { paths } = JSON.parse(input);
+        if (
+          !Array.isArray(paths) ||
+          paths.length !== 3 ||
+          paths.some(
+            (path) =>
+              typeof path !== 'string' ||
+              !path.startsWith('/cal/') ||
+              !path.endsWith('.ics'),
+          )
+        ) {
+          throw new Error('Invalid log canary paths');
+        }
+        const needles = paths.flatMap((path) => [path, path.slice(5, -4)]);
+        // Direct child output to a file so this read does not race pipe callbacks.
+        const output =
+          (await stat(appLogPath)).size <= 1_000_000
+            ? await readFile(appLogPath, 'utf8')
+            : null;
+        const clean =
+          output !== null &&
+          needles.every((needle) => !output.includes(needle));
+        await writeFile(
+          '/tmp/roznama-t005-evidence/standalone-access.log',
+          clean
+            ? 'Standalone log canary passed.\n'
+            : 'Standalone log canary failed.\n',
+        );
+        response.writeHead(clean ? 200 : 500).end(JSON.stringify({ clean }));
       } else if (request.url === '/smtp/code') {
         const { email } = JSON.parse(input);
         const otp = smtp.take(email);
@@ -152,6 +193,7 @@ try {
   const scalar = vapid.getPrivateKey();
   scalar.copy(vapidPrivateKey, vapidPrivateKey.length - scalar.length);
 
+  const appLog = t005Evidence ? await open(appLogPath, 'wx', 0o600) : null;
   const child = spawn(
     process.execPath,
     [
@@ -166,6 +208,7 @@ try {
         PORT: appOrigin.port,
         DATABASE_URL: testUrl,
         BETTER_AUTH_SECRET: randomUUID() + randomUUID(),
+        CALENDAR_FEED_SECRET: 'roznama-e2e-fixture-calendar-feed-key',
         VAPID_SUBJECT: 'mailto:fixture@example.test',
         VAPID_PUBLIC_KEY: vapidPublicKey,
         VAPID_PRIVATE_KEY: vapidPrivateKey.toString('base64url'),
@@ -180,13 +223,15 @@ try {
         ROZNAMA_FIXTURE_ORIGIN: 'http://127.0.0.1:' + port,
         ROZNAMA_FIXTURE_KEY: key,
       },
-      stdio: 'inherit',
+      stdio: appLog ? ['ignore', appLog.fd, appLog.fd] : 'inherit',
     },
   );
   const stop = () => child.kill('SIGTERM');
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);
-  const [status] = await once(child, 'exit');
+  const exit = once(child, 'exit');
+  await appLog?.close();
+  const [status] = await exit;
   process.exitCode = status ?? 0;
 } finally {
   if (control) await new Promise((finish) => control.close(finish));

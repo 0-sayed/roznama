@@ -2,46 +2,21 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { z } from 'zod';
 import type { Channel } from '../contracts';
 import { notificationCopy, setupCopy } from '../copy';
-import { installationStorageKey } from './foreground-banner';
+import {
+  preparePush,
+  pushDevice,
+  pushPermission,
+  registerPushSubscription,
+  saveNotificationChannel,
+  type PreparedPush,
+} from './notification-client';
 import {
   canStartPush,
   matchesApplicationKey,
   subscribeFromTap,
 } from './setup-policy';
-
-type AppleWindow = Window & { pushManager?: PushManager };
-type AppleNavigator = Navigator & { standalone?: boolean };
-interface Prepared {
-  manager: PushManager;
-  key: Uint8Array<ArrayBuffer>;
-  existing: PushSubscription | null;
-}
-
-function device() {
-  return {
-    iphone: /\biPhone\b/u.test(navigator.userAgent),
-    standalone:
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as AppleNavigator).standalone === true,
-  };
-}
-
-function permission(): NotificationPermission {
-  return 'Notification' in window ? Notification.permission : 'denied';
-}
-
-function applicationKey(value: string) {
-  return Uint8Array.from(
-    atob(
-      value.replaceAll('-', '+').replaceAll('_', '/') +
-        '='.repeat((4 - (value.length % 4)) % 4),
-    ),
-    (character) => character.charCodeAt(0),
-  );
-}
 
 export function NotificationSetup({
   channel: savedChannel,
@@ -54,14 +29,14 @@ export function NotificationSetup({
 }) {
   const [channel, setChannel] = useState(savedChannel);
   const [selectionComplete, setSelectionComplete] = useState(false);
-  const [prepared, setPrepared] = useState<Prepared | null>(null);
+  const [prepared, setPrepared] = useState<PreparedPush | null>(null);
   const [status, setStatus] = useState('');
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const calendarLink = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
-    const { iphone, standalone } = device();
+    const { iphone, standalone } = pushDevice();
     if (
       !iphone ||
       !standalone ||
@@ -72,17 +47,10 @@ export function NotificationSetup({
     let active = true;
     async function prepare(key: string) {
       try {
-        const registration =
-          'serviceWorker' in navigator
-            ? await navigator.serviceWorker.register('/sw.js', { scope: '/' })
-            : undefined;
-        const manager =
-          (window as AppleWindow).pushManager ?? registration?.pushManager;
-        if (!manager) return;
-        const existing = await manager.getSubscription();
-        if (active) {
-          setPrepared({ manager, key: applicationKey(key), existing });
-          if (permission() === 'denied') setStatus(notificationCopy.denied);
+        const ready = await preparePush(key);
+        if (active && ready) {
+          setPrepared(ready);
+          if (pushPermission() === 'denied') setStatus(notificationCopy.denied);
         }
       } catch {
         if (active) setStatus(notificationCopy.denied);
@@ -108,23 +76,7 @@ export function NotificationSetup({
     trigger: HTMLButtonElement,
   ) {
     try {
-      const subscription = (await request).toJSON();
-      const response = await fetch('/api/notifications/subscription', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          endpoint: subscription.endpoint,
-          expirationTime: subscription.expirationTime ?? null,
-          keys: subscription.keys,
-        }),
-      });
-      if (!response.ok) throw new Error('Subscription unavailable');
-      const { id } = z.object({ id: z.uuid() }).parse(await response.json());
-      try {
-        localStorage.setItem(installationStorageKey, id);
-      } catch {
-        /* Push can still display in the system. */
-      }
+      await registerPushSubscription(request);
       finishSelection('push', trigger);
       setStatus(notificationCopy.enabled);
     } catch {
@@ -138,7 +90,11 @@ export function NotificationSetup({
   function enable(trigger: HTMLButtonElement) {
     if (busy.current || !prepared) return;
     try {
-      const state = { ...device(), permission: permission(), ready: true };
+      const state = {
+        ...pushDevice(),
+        permission: pushPermission(),
+        ready: true,
+      };
       if (!canStartPush(state)) return;
       if (
         prepared.existing &&
@@ -184,12 +140,7 @@ export function NotificationSetup({
     busy.current = true;
     setPending(true);
     try {
-      const response = await fetch('/api/notifications/channel', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ channel: 'email' }),
-      });
-      if (!response.ok) throw new Error('Email unavailable');
+      await saveNotificationChannel('email');
       finishSelection('email', trigger);
       setStatus(setupCopy.emailToast);
     } catch {
@@ -205,7 +156,7 @@ export function NotificationSetup({
     canStartPush({
       iphone: true,
       standalone: true,
-      permission: permission(),
+      permission: pushPermission(),
       ready: true,
     });
   return (

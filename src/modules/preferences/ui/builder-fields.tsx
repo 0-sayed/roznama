@@ -112,6 +112,14 @@ const gazetteOptions = gazetteCategories.map((category) => ({
   helpId: category.label,
 }));
 
+export function BuilderRequirement({ invalid }: { invalid: boolean }) {
+  return invalid ? (
+    <p className="onboarding-small" role="alert">
+      {copy.builder.required}
+    </p>
+  ) : null;
+}
+
 export function BuilderFields({
   choices,
   onChange,

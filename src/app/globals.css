@@ -861,3 +861,116 @@ button:disabled {
   border: 2px solid var(--accent);
   border-radius: 50%;
 }
+
+.settings-gear {
+  margin-inline-start: auto;
+  color: var(--accent);
+  text-decoration: none;
+  font-size: 24px;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  display: grid;
+  place-items: center;
+}
+
+.settings-editor-fields {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.settings-rows {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  margin-block-end: 16px;
+}
+
+.settings-row {
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+
+.settings-row + .settings-row {
+  border-block-start: 1px solid var(--line);
+}
+
+.settings-row-label {
+  color: var(--muted);
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 4px;
+}
+
+.settings-row-label a,
+.settings-row-label button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+.settings-account {
+  text-align: right;
+}
+
+.settings-dialog {
+  color: inherit;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
+  background: var(--surface);
+  inline-size: min(100%, 440px);
+  max-inline-size: 100%;
+  margin: auto auto 0;
+  max-block-size: 90svh;
+}
+
+.settings-dialog::backdrop {
+  background: rgb(9 22 17 / 48%);
+}
+
+.settings-dialog-content {
+  display: grid;
+  gap: 12px;
+  padding: 24px 24px calc(20px + env(safe-area-inset-bottom));
+}
+
+.settings-dialog-content h2 {
+  margin: 0;
+  font: 600 22px var(--display);
+}
+
+.settings-channel[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.settings-dialog-content p {
+  margin: 0;
+}
+
+.settings-feed-url {
+  inline-size: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.settings-delete-action {
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 8px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}

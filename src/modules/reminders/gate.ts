@@ -50,7 +50,8 @@ export async function withDeliveryGate<T>(
     });
     return await work(client);
   } catch (error) {
-    if (!gate.locked) discard = true;
+    // Work may leave an open transaction if its rollback failed.
+    discard = true;
     throw error;
   } finally {
     try {
