@@ -1,5 +1,5 @@
 import { rm, writeFile } from 'node:fs/promises';
-import { eq, like } from 'drizzle-orm';
+import { and, eq, like, notExists } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import {
@@ -17,12 +17,25 @@ export async function seedAdminState(database, backupStatus, state) {
   const db = drizzle(pool);
   const dispatchId = 'ac671514-fb0e-4d71-921e-e5084ec40570';
   try {
-    await db.delete(sourceFetchRequests);
+    await db
+      .delete(sourceFetchRequests)
+      .where(
+        and(
+          eq(sourceFetchRequests.state, 'pending'),
+          notExists(
+            db
+              .select({ id: sourceRuns.id })
+              .from(sourceRuns)
+              .where(eq(sourceRuns.requestId, sourceFetchRequests.id)),
+          ),
+        ),
+      );
     await db
       .delete(sourceRuns)
       .where(like(sourceRuns.runKey, 'fixture-admin-%'));
     await db.delete(dispatchRuns).where(eq(dispatchRuns.id, dispatchId));
     if (state === 'unavailable') {
+      await db.update(sources).set({ blockedUntil: null });
       await rm(backupStatus, { force: true });
       return;
     }
@@ -41,7 +54,10 @@ export async function seedAdminState(database, backupStatus, state) {
     );
     const startedAt = new Date(now.getTime() + 1000);
     const prior = new Date(now.getTime() - 48 * 60 * 60_000);
-    await db.update(sources).set({ lastSuccessAt: healthy ? now : prior });
+    await db.update(sources).set({
+      lastSuccessAt: healthy ? now : prior,
+      blockedUntil: healthy ? null : new Date(now.getTime() + 3_600_000),
+    });
     for (const sourceId of ['uqn', 'istitlaa']) {
       await db
         .insert(sourceRuns)

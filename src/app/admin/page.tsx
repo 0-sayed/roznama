@@ -3,7 +3,10 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { readBackupStatus } from '@/modules/admin/backup-status';
-import { readAdminDiagnostics } from '@/modules/admin/diagnostics';
+import {
+  loadAdminDiagnostics,
+  readAdminDiagnostics,
+} from '@/modules/admin/diagnostics';
 import styles from '@/modules/admin/ui/admin.module.css';
 import { ManualFetchForm } from '@/modules/admin/ui/manual-fetch-form';
 import { requireAdmin } from '@/modules/auth/guards';
@@ -84,18 +87,21 @@ function Details({ rows }: { rows: [string, ReactNode][] }) {
 export default async function AdminPage() {
   if (!(await requireAdmin(await headers()))) notFound();
   const now = new Date();
-  const [{ databaseUrl }, backup] = await Promise.all([
-    Promise.resolve(readShellEnv(process.env)),
+  const [result, backup] = await Promise.all([
+    loadAdminDiagnostics(() =>
+      readAdminDiagnostics(getDb(readShellEnv(process.env).databaseUrl), now),
+    ),
     readBackupStatus(now),
   ]);
-  const diagnostics = await readAdminDiagnostics(getDb(databaseUrl), now).catch(
-    () => null,
-  );
+  const diagnostics = result.state === 'available' ? result.data : null;
 
   return (
     <main className={styles.page}>
       <Link href="/calendar">التقويم</Link>
       <h1>إدارة روزنامة</h1>
+      {result.state === 'failed' && (
+        <p role="alert">تعذّرت قراءة تشخيصات التشغيل.</p>
+      )}
       <div className={styles.grid}>
         {(['uqn', 'istitlaa'] as const).map((source) => {
           const health = diagnostics?.sources.find(
@@ -126,6 +132,14 @@ export default async function AdminPage() {
                       health.outcome ? states[health.outcome] : unavailable,
                     ],
                     ['الموعد المجدول', states[health.schedule]],
+                    ...(health.blockedUntil && health.blockedUntil > now
+                      ? [
+                          [
+                            'الجلب متوقف حتى',
+                            formatTime(health.blockedUntil),
+                          ] as [string, string],
+                        ]
+                      : []),
                     ...(health.issue
                       ? [
                           ['مشكلة الجلب', issues[health.issue]] as [
@@ -167,7 +181,7 @@ export default async function AdminPage() {
                   ]}
                 />
               ) : (
-                <p>{unavailable}</p>
+                result.state === 'available' && <p>{unavailable}</p>
               )}
               <ManualFetchForm source={source} />
             </section>
@@ -212,7 +226,7 @@ export default async function AdminPage() {
               ]}
             />
           ) : (
-            <p>{unavailable}</p>
+            result.state === 'available' && <p>{unavailable}</p>
           )}
         </section>
         <section className={styles.panel} aria-labelledby="backup">

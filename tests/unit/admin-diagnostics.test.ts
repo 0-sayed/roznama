@@ -1,8 +1,31 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { readBackupStatus } from '../../src/modules/admin/backup-status';
+import { loadAdminDiagnostics } from '../../src/modules/admin/diagnostics';
+import { logger } from '../../src/server/logging';
+
+it('marks a failed read distinctly and logs no private error details', async () => {
+  const error = vi.spyOn(logger, 'error').mockImplementation(() => undefined);
+  try {
+    await expect(
+      loadAdminDiagnostics(() => Promise.reject(new Error('private sentinel'))),
+    ).resolves.toEqual({ state: 'failed' });
+    expect(error).toHaveBeenCalledWith(
+      { event: 'admin.diagnostics_failed', kind: 'unexpected' },
+      'Admin diagnostics read failed',
+    );
+    await expect(
+      loadAdminDiagnostics(() => Promise.resolve(null)),
+    ).resolves.toEqual({
+      state: 'available',
+      data: null,
+    });
+  } finally {
+    error.mockRestore();
+  }
+});
 
 it('reports missing, unreadable, malformed and oversized backup status as unavailable', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'roznama-backup-status-'));

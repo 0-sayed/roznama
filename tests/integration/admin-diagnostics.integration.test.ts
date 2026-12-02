@@ -1,4 +1,7 @@
 import { eq } from 'drizzle-orm';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { readAdminDiagnostics } from '../../src/modules/admin/diagnostics';
 import {
@@ -6,9 +9,11 @@ import {
   sourceRuns,
   sources,
 } from '../../src/server/db/schema';
+import { seedAdminState } from '../fixtures/admin/seed.mjs';
 import {
   installSourceDatabaseHooks,
   sourceDb as db,
+  testDatabaseUrl,
 } from './helpers/source-db';
 
 installSourceDatabaseHooks();
@@ -72,4 +77,40 @@ it('keeps prior source success and only exposes allowlisted diagnostic fields', 
     unknown: 0,
   });
   expect(JSON.stringify(result)).not.toContain('private sentinel');
+});
+
+it('keeps referenced manual requests when resetting the admin fixture', async () => {
+  const morning = new Date('2026-12-12T07:30:00+03:00');
+  const [request] = await db
+    .insert(sourceFetchRequests)
+    .values({ sourceId: 'uqn', mode: 'normal', state: 'claimed' })
+    .returning();
+  if (!request) throw new Error('Missing fixture request');
+  await db.insert(sourceRuns).values({
+    sourceId: 'uqn',
+    requestId: request.id,
+    runKey: 'referenced-admin-request',
+    startedAt: morning,
+    trigger: 'manual',
+    mode: 'normal',
+    attempt: 1,
+    outcome: 'running',
+  });
+  await db
+    .insert(sourceFetchRequests)
+    .values({ sourceId: 'istitlaa', mode: 'normal' });
+  await expect(db.delete(sourceFetchRequests)).rejects.toThrow();
+  const directory = await mkdtemp(join(tmpdir(), 'roznama-admin-seed-'));
+  try {
+    await seedAdminState(
+      testDatabaseUrl,
+      join(directory, 'status.json'),
+      'unavailable',
+    );
+    expect(await db.select().from(sourceFetchRequests)).toMatchObject([
+      { sourceId: 'uqn', state: 'claimed' },
+    ]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

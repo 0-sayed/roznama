@@ -83,52 +83,59 @@ test('admin renders healthy, incident and unavailable views', async ({
     baseURL: baseURL,
     email: 'admin-state-' + info.project.name + '@example.test',
   });
-  for (const state of ['healthy', 'incident', 'unavailable']) {
-    await fixture(baseURL, '/admin/state', { state });
-    await page.goto('/admin');
-    await expect(
-      page.getByRole('heading', { name: 'إدارة روزنامة' }),
-    ).toBeVisible();
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    ).toBe(true);
-    const button = page.getByRole('button', { name: 'جلب عادي' }).first();
-    await button.focus();
-    await expect(button).toBeFocused();
-    await button.blur();
-    const backup = page.getByRole('region', { name: 'النسخ الاحتياطي' });
-    await expect(backup).toContainText(
-      state === 'healthy'
-        ? 'نجح'
-        : state === 'incident'
-          ? 'النسخ الخارجي'
-          : 'لا توجد بيانات',
-    );
-    if (state === 'incident') {
+  try {
+    for (const state of ['healthy', 'incident', 'unavailable']) {
+      await fixture(baseURL, '/admin/state', { state });
+      await page.goto('/admin');
       await expect(
-        page.getByText('بيانات جزئية', { exact: true }),
+        page.getByRole('heading', { name: 'إدارة روزنامة' }),
       ).toBeVisible();
-      await expect(
-        page.getByText('بيانات غير صالحة', { exact: true }),
-      ).toBeVisible();
-      await expect(page.locator('main')).not.toContainText('fixture-admin-');
-    }
-    if (!directory) continue;
-    await page.screenshot({
-      path: join(directory, `admin-${state}-${String(width)}.png`),
-      fullPage: true,
-    });
-    if (width === 1440) {
-      await detectAdmin({
-        origin: baseURL,
-        cookies: await page.context().cookies(),
-        directory,
-        executablePath:
-          process.env.PUPPETEER_EXECUTABLE_PATH ?? chromium.executablePath(),
-        state,
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      ).toBe(true);
+      const button = page.getByRole('button', { name: 'جلب عادي' }).first();
+      await button.focus();
+      await expect(button).toBeFocused();
+      await button.blur();
+      const backup = page.getByRole('region', { name: 'النسخ الاحتياطي' });
+      await expect(backup).toContainText(
+        state === 'healthy'
+          ? 'نجح'
+          : state === 'incident'
+            ? 'النسخ الخارجي'
+            : 'لا توجد بيانات',
+      );
+      if (state === 'incident') {
+        await expect(
+          page.getByText('الجلب متوقف حتى', { exact: true }).first(),
+        ).toBeVisible();
+        await expect(
+          page.getByText('بيانات جزئية', { exact: true }),
+        ).toBeVisible();
+        await expect(
+          page.getByText('بيانات غير صالحة', { exact: true }),
+        ).toBeVisible();
+        await expect(page.locator('main')).not.toContainText('fixture-admin-');
+      }
+      if (!directory) continue;
+      await page.screenshot({
+        path: join(directory, `admin-${state}-${String(width)}.png`),
+        fullPage: true,
       });
+      if (width === 1440) {
+        await detectAdmin({
+          origin: baseURL,
+          cookies: await page.context().cookies(),
+          directory,
+          executablePath:
+            process.env.PUPPETEER_EXECUTABLE_PATH ?? chromium.executablePath(),
+          state,
+        });
+      }
     }
+  } finally {
+    await fixture(baseURL, '/admin/state', { state: 'unavailable' });
   }
 });

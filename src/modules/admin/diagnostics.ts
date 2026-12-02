@@ -2,6 +2,7 @@ import { and, inArray, lt, min, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getDb } from '../../server/db/client';
 import { sourceFetchRequests, sourceItems } from '../../server/db/schema';
+import { logger, safeFailure } from '../../server/logging';
 import { readDispatchHealth } from '../reminders/health';
 import { readSourceHealth } from '../sources/runner';
 
@@ -30,6 +31,18 @@ const issue = z.enum([
 const warning = z.enum(['unknown_taxonomy', 'unknown_effect', 'invalid_date']);
 const sourceSchedule = z.enum(['on_time', 'late', 'missed']);
 const dispatchOutcome = z.enum(['succeeded', 'failed']);
+
+export async function loadAdminDiagnostics<T>(read: () => Promise<T>) {
+  try {
+    return { state: 'available', data: await read() } as const;
+  } catch (error) {
+    logger.error(
+      { event: 'admin.diagnostics_failed', ...safeFailure(error) },
+      'Admin diagnostics read failed',
+    );
+    return { state: 'failed' } as const;
+  }
+}
 
 export async function readAdminDiagnostics(
   db: ReturnType<typeof getDb>,

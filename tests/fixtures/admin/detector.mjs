@@ -1,11 +1,31 @@
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { access, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { join } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
+
+export async function resolveImpeccable(home, override, path = '') {
+  if (override) return override;
+  const candidates = path
+    .split(delimiter)
+    .filter(Boolean)
+    .map((directory) => resolve(directory, 'impeccable'));
+  if (home)
+    candidates.push(join(home, '.codex/skills/impeccable/scripts/impeccable'));
+  for (const candidate of candidates) {
+    try {
+      await access(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      // Try the next local installation.
+    }
+  }
+  return 'impeccable';
+}
 
 export async function detectAdmin({
   origin,
@@ -62,7 +82,11 @@ export async function detectAdmin({
   const proxy = 'http://127.0.0.1:' + address.port;
   try {
     const { stdout, stderr } = await execute(
-      'impeccable',
+      await resolveImpeccable(
+        process.env.HOME,
+        process.env.IMPECCABLE_BIN,
+        process.env.PATH,
+      ),
       ['detect', '--json', proxy + '/admin'],
       {
         timeout: 25_000,
