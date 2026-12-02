@@ -2,6 +2,19 @@ import { requireSettingsOwner } from '@/modules/preferences/settings-owner';
 import { SettingsView } from '@/modules/preferences/ui/settings-view';
 import { optionalPushEnv } from '@/modules/reminders/push-env';
 import { optionalAuthProvider } from '@/server/env/schema';
+import { logger, safeFailure } from '@/server/logging';
+
+function settingsPushKey() {
+  try {
+    return optionalPushEnv(process.env)?.publicKey;
+  } catch (error) {
+    logger.warn(
+      { event: 'settings.push_unavailable', ...safeFailure(error) },
+      'Settings push configuration unavailable',
+    );
+    return undefined;
+  }
+}
 
 export default async function SettingsPage({
   searchParams,
@@ -15,7 +28,7 @@ export default async function SettingsPage({
       choices={preferences.choices}
       email={email}
       channel={preferences.channel}
-      publicVapidKey={optionalPushEnv(process.env)?.publicKey}
+      publicVapidKey={settingsPushKey()}
       emailAvailable={Boolean(optionalAuthProvider('email', process.env))}
       feedAvailable={Boolean(process.env.CALENDAR_FEED_SECRET?.trim())}
       initialSheet={

@@ -59,11 +59,16 @@ export function SettingsEditor({
         </>
       }
     >
-      {editingChoices ? (
-        <BuilderFields choices={choices} onChange={setChoices} />
-      ) : (
-        <ReminderFields choices={choices} onChange={setChoices} />
-      )}
+      <fieldset
+        className="settings-editor-fields"
+        disabled={status === 'saving'}
+      >
+        {editingChoices ? (
+          <BuilderFields choices={choices} onChange={setChoices} />
+        ) : (
+          <ReminderFields choices={choices} onChange={setChoices} />
+        )}
+      </fieldset>
       {status === 'error' && (
         <p role="alert" className="onboarding-error">
           {copy.saveError}

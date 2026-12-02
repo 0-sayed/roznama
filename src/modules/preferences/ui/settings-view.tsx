@@ -305,9 +305,7 @@ export function SettingsView({
               disabled={
                 busy ||
                 (value === 'email' && !emailAvailable) ||
-                (value === 'push' &&
-                  Boolean(publicVapidKey) &&
-                  prepared === undefined)
+                (value === 'push' && (!publicVapidKey || !prepared))
               }
               onClick={() => void choose(value)}
             >

@@ -863,8 +863,7 @@ button:disabled {
 }
 
 .settings-gear {
-  position: absolute;
-  inset-inline-end: 20px;
+  margin-inline-start: auto;
   color: var(--accent);
   text-decoration: none;
   font-size: 24px;
@@ -872,6 +871,13 @@ button:disabled {
   min-block-size: 44px;
   display: grid;
   place-items: center;
+}
+
+.settings-editor-fields {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
 }
 
 .settings-rows {

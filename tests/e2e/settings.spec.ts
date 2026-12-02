@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { z } from 'zod';
 import deck from '../../planning/context/design/copy-deck.json';
+import { settingsCopy } from '../../src/modules/preferences/ui/settings-copy';
 import { notificationCopy } from '../../src/modules/reminders/copy';
 import {
   consultationSectors,
@@ -46,6 +47,77 @@ async function openSettings(
     page.getByRole('heading', { name: deck.settings.title }),
   ).toBeVisible();
 }
+
+test('anchors_settings_to_calendar_header_and_disables_unavailable_push', async ({
+  page,
+  baseURL,
+}) => {
+  await signInForCalendar(page, {
+    baseURL: requiredFixture(baseURL),
+    email: address,
+  });
+  await setCalendarChoices(address, browserCalendarChoices());
+  await page.goto('/calendar');
+  const header = page.locator('.onboarding-header');
+  const gear = header.getByRole('link', { name: deck.calendar.settingsAria });
+  await expect(gear).toBeVisible();
+  const frame = requiredFixture(await header.boundingBox());
+  const link = requiredFixture(await gear.boundingBox());
+  expect(link.x).toBeGreaterThanOrEqual(frame.x);
+  expect(link.x + link.width).toBeLessThanOrEqual(frame.x + frame.width);
+  await gear.click();
+  await page
+    .locator('.settings-row')
+    .filter({ hasText: deck.settings.labels.channel })
+    .getByRole('button')
+    .click();
+  const dialog = page.getByRole('dialog');
+  await expect(
+    dialog.getByRole('button', {
+      name: deck.shared.channels.push,
+      exact: true,
+    }),
+  ).toBeDisabled();
+  await expect(
+    dialog.getByRole('button', { name: deck.shared.channels.off, exact: true }),
+  ).toBeEnabled();
+});
+
+test('locks_both_editors_during_save_and_recovers_after_failure', async ({
+  page,
+  baseURL,
+}) => {
+  await openSettings(page, requiredFixture(baseURL));
+  const endpoint = '**/api/settings/preferences';
+  for (const path of ['/settings/build', '/settings/reminders']) {
+    let respond: (() => void) | undefined;
+    const waiting = new Promise<void>((resolve) => {
+      respond = resolve;
+    });
+    await page.route(endpoint, async (route) => {
+      await waiting;
+      await route.fulfill({ status: 503 });
+    });
+    try {
+      await page.goto(path);
+      const option = page
+        .locator('.onboarding-content button[aria-pressed]')
+        .first();
+      await expect(option).toBeEnabled();
+      await page.getByRole('button', { name: settingsCopy.save }).click();
+      await expect(option).toBeDisabled();
+    } finally {
+      respond?.();
+    }
+    await expect(
+      page.getByRole('alert').filter({ hasText: settingsCopy.saveError }),
+    ).toBeVisible();
+    await expect(
+      page.locator('.onboarding-content button[aria-pressed]').first(),
+    ).toBeEnabled();
+    await page.unroute(endpoint);
+  }
+});
 
 test('saves_shared_editors_and_reads_saved_state', async ({
   page,
