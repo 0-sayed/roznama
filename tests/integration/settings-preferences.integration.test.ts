@@ -159,6 +159,7 @@ it('merges_independent_slices_under_the_delivery_gate', async () => {
 
 it('rejects_invalid_or_foreign_edit', async () => {
   vi.stubEnv('APP_ORIGIN', origin);
+  vi.stubEnv('BETTER_AUTH_URL', origin);
   vi.stubEnv('DATABASE_URL', testDatabaseUrl);
   const call = (body: unknown, requestOrigin = origin) =>
     POST(

@@ -99,6 +99,7 @@ function authFixture() {
   vi.mocked(getRoznamaAuth).mockReturnValue(auth);
   vi.stubEnv('DATABASE_URL', testDatabaseUrl);
   vi.stubEnv('APP_ORIGIN', origin);
+  vi.stubEnv('BETTER_AUTH_URL', origin);
   vi.stubEnv('CALENDAR_FEED_SECRET', feedKey);
   async function issue(email: string) {
     const response = await auth.api.sendVerificationOTP({

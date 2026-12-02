@@ -24,6 +24,7 @@ afterEach(() => {
 it('opens_idempotently_and_rotates_only_the_owner', async () => {
   const origin = 'http://127.0.0.1:3165';
   vi.stubEnv('APP_ORIGIN', origin);
+  vi.stubEnv('BETTER_AUTH_URL', origin);
   vi.stubEnv('DATABASE_URL', testDatabaseUrl);
   vi.stubEnv('CALENDAR_FEED_SECRET', 'fixture-settings-feed-key');
   const ids = [randomUUID(), randomUUID()];
