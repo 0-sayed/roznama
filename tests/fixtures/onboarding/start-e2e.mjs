@@ -66,6 +66,10 @@ const manifest = join(root, 'fixtures-' + appOrigin.port + '.json');
 const certificate = join(runtime, 'certificate.pem');
 const privateKey = join(runtime, 'key.pem');
 const key = randomUUID();
+const t005Evidence =
+  process.env.ROZNAMA_T005_EVIDENCE === '/tmp/roznama-t005-evidence';
+let appOutput = '';
+let appOutputTruncated = false;
 const google = createGoogleFixture();
 let smtp;
 let control;
@@ -126,6 +130,31 @@ try {
           throw new Error('Unexpected fixture callback');
         }
         response.end(JSON.stringify({ callback: target.href }));
+      } else if (request.url === '/t005/feed-log' && t005Evidence) {
+        const { paths } = JSON.parse(input);
+        if (
+          !Array.isArray(paths) ||
+          paths.length !== 3 ||
+          paths.some(
+            (path) =>
+              typeof path !== 'string' ||
+              !path.startsWith('/cal/') ||
+              !path.endsWith('.ics'),
+          )
+        ) {
+          throw new Error('Invalid log canary paths');
+        }
+        const needles = paths.flatMap((path) => [path, path.slice(5, -4)]);
+        const clean =
+          !appOutputTruncated &&
+          needles.every((needle) => !appOutput.includes(needle));
+        await writeFile(
+          '/tmp/roznama-t005-evidence/standalone-access.log',
+          clean
+            ? 'Standalone log canary passed.\n'
+            : 'Standalone log canary failed.\n',
+        );
+        response.writeHead(clean ? 200 : 500).end(JSON.stringify({ clean }));
       } else if (request.url === '/smtp/code') {
         const { email } = JSON.parse(input);
         const otp = smtp.take(email);
@@ -166,6 +195,7 @@ try {
         PORT: appOrigin.port,
         DATABASE_URL: testUrl,
         BETTER_AUTH_SECRET: randomUUID() + randomUUID(),
+        CALENDAR_FEED_SECRET: 'roznama-e2e-fixture-calendar-feed-key',
         VAPID_SUBJECT: 'mailto:fixture@example.test',
         VAPID_PUBLIC_KEY: vapidPublicKey,
         VAPID_PRIVATE_KEY: vapidPrivateKey.toString('base64url'),
@@ -180,9 +210,15 @@ try {
         ROZNAMA_FIXTURE_ORIGIN: 'http://127.0.0.1:' + port,
         ROZNAMA_FIXTURE_KEY: key,
       },
-      stdio: 'inherit',
+      stdio: t005Evidence ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     },
   );
+  function keepAppOutput(chunk) {
+    if (appOutput.length + chunk.length > 1_000_000) appOutputTruncated = true;
+    if (!appOutputTruncated) appOutput += chunk.toString();
+  }
+  child.stdout?.on('data', keepAppOutput);
+  child.stderr?.on('data', keepAppOutput);
   const stop = () => child.kill('SIGTERM');
   process.once('SIGTERM', stop);
   process.once('SIGINT', stop);

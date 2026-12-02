@@ -1,3 +1,4 @@
+import configureNext from '../../next.config';
 import { describe, expect, it } from 'vitest';
 import { createLogger, requestId, safeFailure } from '../../src/server/logging';
 
@@ -77,4 +78,27 @@ describe('structured logs', () => {
       'synthetic-deep-auth',
     );
   });
+});
+
+it('redacts_feed_fields_and_ignores_bearer_paths', () => {
+  const rows: string[] = [];
+  const log = createLogger({
+    write: (line) => {
+      rows.push(line);
+    },
+  });
+  log
+    .child({ feedUrl: 'fixture-sensitive-a' })
+    .info({ nested: { feedToken: 'fixture-sensitive-b' } }, 'feed');
+  expect(rows.join('')).not.toContain('fixture-sensitive-');
+  expect(rows.join('')).toContain('[REDACTED]');
+  const config = configureNext('phase-development-server').logging;
+  const incoming = config && config.incomingRequests;
+  const ignored = typeof incoming === 'object' ? (incoming.ignore ?? []) : [];
+  expect(
+    ignored.some((pattern) =>
+      pattern.test('/cal/synthetic-canary.ics?slot=dev'),
+    ),
+  ).toBe(true);
+  expect(ignored.some((pattern) => pattern.test('/calendar'))).toBe(false);
 });
