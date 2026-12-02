@@ -1,14 +1,17 @@
 import { desc, eq, sql } from 'drizzle-orm';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { PoolClient } from 'pg';
 import type { Logger } from 'pino';
-import { getPool, type getDb } from '../../server/db/client';
+import { getPool, getDb } from '../../server/db/client';
 import { withReminderFetchBatch } from '../reminders/batches';
 import { sources, sourceRuns } from '../../server/db/schema';
 import { addDays, riyadhDay } from './dates';
+import { portalRequestSpacingMs } from './http';
 import { commitCompleteSnapshot, finishIncompleteRun } from './ingest';
 import { readIstitlaa } from './istitlaa';
 import {
   beginSourceRun,
+  hasSourceFetchRequests,
   readTrackedConsultations,
   readUqnHistory,
   sourceClientDb,
@@ -16,11 +19,12 @@ import {
   type StartedSourceRun,
 } from './repository';
 import { readUqn } from './uqn';
-import type { PortalGet, RunMode, SourceId } from './types';
+import type { FetchIntent, PortalGet, RunMode, SourceId } from './types';
 
 const sourceIds = ['uqn', 'istitlaa'] as const;
 const lockKeys = { uqn: 1, istitlaa: 2 };
 const lockNamespace = 71002;
+const scheduledLockWaitMs = 60_000;
 const hour = 3_600_000;
 const grace = hour;
 const firstSlot = 'T07:30:00+03:00';
@@ -37,10 +41,17 @@ function slotsAt(now: Date) {
 }
 
 type Status =
-  'locked' | 'completed' | 'blocked' | 'succeeded' | 'incomplete' | 'failed';
+  | 'locked'
+  | 'completed'
+  | 'blocked'
+  | 'succeeded'
+  | 'incomplete'
+  | 'failed'
+  | 'no_request';
 interface FetchOptions {
   databaseUrl: string;
   mode: RunMode;
+  intent?: FetchIntent;
   now: () => Date;
   getForSource: (source: SourceId, signal: AbortSignal) => PortalGet;
   log: Pick<Logger, 'info' | 'warn' | 'error'>;
@@ -63,6 +74,7 @@ async function lockedFetch(
       slot,
       now(),
       options.reminderBatchId,
+      options.intent,
     );
     if (selection.status !== 'started') return selection.status;
     run = selection.run;
@@ -155,12 +167,17 @@ async function runSource(
     client = await getPool(options.databaseUrl).connect();
     client.on('error', abort);
     client.on('end', abort);
-    const response = await client.query<{ locked: boolean }>(
-      'select pg_try_advisory_lock($1, $2) as locked',
-      params,
-    );
-    locked = response.rows[0]?.locked === true;
-    if (!locked) {
+    const deadline =
+      performance.now() +
+      (options.intent === 'scheduled' ? scheduledLockWaitMs : 0);
+    let waited = false;
+    for (;;) {
+      const response = await client.query<{ locked: boolean }>(
+        'select pg_try_advisory_lock($1, $2) as locked',
+        params,
+      );
+      locked = response.rows[0]?.locked === true;
+      if (locked) break;
       if (options.mode === 'normal') {
         const [covered] = await sourceClientDb(client)
           .select({ id: sourceRuns.id })
@@ -168,7 +185,18 @@ async function runSource(
           .where(successfulSourceSlot(source, slot));
         if (covered) return 'completed';
       }
-      return 'locked';
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) return 'locked';
+      await sleep(Math.min(portalRequestSpacingMs, remaining), undefined, {
+        signal: controller.signal,
+      });
+      waited = true;
+    }
+    if (waited) {
+      // The previous holder has a separate HTTP client with its own rate limit.
+      await sleep(portalRequestSpacingMs, undefined, {
+        signal: controller.signal,
+      });
     }
     return await lockedFetch(client, source, slot, controller.signal, options);
   } catch {
@@ -199,6 +227,18 @@ async function runSource(
 }
 
 export async function runSourceFetches(options: FetchOptions) {
+  if (
+    options.intent === 'claim-only' &&
+    !(await hasSourceFetchRequests(getDb(options.databaseUrl)))
+  ) {
+    return {
+      sources: { uqn: 'no_request', istitlaa: 'no_request' } as Record<
+        SourceId,
+        Status
+      >,
+      ok: true,
+    };
+  }
   return withReminderFetchBatch(
     getPool(options.databaseUrl),
     options.now,
@@ -226,7 +266,13 @@ async function runFetchBatch(
   return {
     sources: results,
     ok: Object.values(results).every(
-      (state) => state === 'succeeded' || state === 'completed',
+      (state) =>
+        state === 'succeeded' ||
+        state === 'completed' ||
+        (options.intent === 'claim-only' &&
+          (state === 'no_request' ||
+            state === 'blocked' ||
+            state === 'locked')),
     ),
   };
 }

@@ -9,6 +9,8 @@ import type {
   SourceWarning,
 } from './types';
 
+export const portalRequestSpacingMs = 1000;
+
 export const portalOrigins = {
   uqn: 'https://www.uqn.gov.sa',
   istitlaa: 'https://istitlaa.scbc.gov.sa',
@@ -200,7 +202,7 @@ export function createPortalGet(
         headers.set('if-modified-since', validators.lastModified);
       for (let attempt = 0; ; attempt += 1) {
         if (attempts >= limit) throw new PortalFailure('request_limit');
-        const delay = 1000 - (clock() - lastStarted);
+        const delay = portalRequestSpacingMs - (clock() - lastStarted);
         if (delay > 0) await pause(delay);
         signal?.throwIfAborted();
         lastStarted = clock();

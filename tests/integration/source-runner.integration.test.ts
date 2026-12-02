@@ -102,6 +102,33 @@ function job(options: Partial<Parameters<typeof runSourceFetches>[0]> = {}) {
   });
 }
 
+it('claim-only never traverses an unclaimed source at a due slot', async () => {
+  const get = vi.fn(getter);
+  const result = await job({ intent: 'claim-only', getForSource: get });
+  expect(result.ok).toBe(true);
+  expect(get).not.toHaveBeenCalled();
+  expect(await db.select().from(sourceRuns)).toEqual([]);
+});
+
+it.each(['normal', 'silent'] as const)(
+  'claim-only consumes one %s request once and leaves the other source alone',
+  async (mode) => {
+    await db.insert(sourceFetchRequests).values({ sourceId: 'uqn', mode });
+    const get = vi.fn(getter);
+    await Promise.all([
+      job({ intent: 'claim-only', getForSource: get }),
+      job({ intent: 'claim-only', getForSource: get }),
+    ]);
+    expect(get.mock.calls.map(([source]) => source)).toEqual(['uqn']);
+    expect(await db.select().from(sourceFetchRequests)).toMatchObject([
+      { state: 'succeeded', mode },
+    ]);
+    expect(await db.select().from(sourceRuns)).toMatchObject([
+      { sourceId: 'uqn', trigger: 'manual', mode: 'silent' },
+    ]);
+  },
+);
+
 it('covers both Riyadh slots and skips the same successful run without rewriting freshness', async () => {
   expect((await job()).ok).toBe(true);
   const counts = await db.select().from(events);
@@ -417,6 +444,58 @@ it('coalesces a queued silent manual request under a shared session lock', async
   ]);
   expect((await job()).sources.uqn).toBe('completed');
 });
+
+it.each([
+  { offset: -1000, scheduledRuns: 1, outcome: 'succeeded' },
+  { offset: 0, scheduledRuns: 0, outcome: 'completed' },
+] as const)(
+  'fills the slot exactly once when a manual run starts $offset ms from its start',
+  async ({ offset, scheduledRuns, outcome }) => {
+    const claimedAt = new Date(morning.getTime() + offset);
+    await db
+      .insert(sourceFetchRequests)
+      .values({ sourceId: 'uqn', mode: 'normal', queuedAt: claimedAt });
+    const entered = Promise.withResolvers<undefined>();
+    const release = Promise.withResolvers<undefined>();
+    const manual = job({
+      intent: 'claim-only',
+      now: () => claimedAt,
+      getForSource(source, signal) {
+        const get = getter(source, signal);
+        return async (url, validators) => {
+          entered.resolve(undefined);
+          await release.promise;
+          return get(url, validators);
+        };
+      },
+    });
+    await entered.promise;
+    const rss = vi.fn();
+    const scheduled = job({
+      intent: 'scheduled',
+      getForSource(source, signal) {
+        const get = getter(source, signal);
+        return (url, validators) => {
+          if (source === 'uqn' && url.pathname === '/rssFeed/21') rss();
+          return get(url, validators);
+        };
+      },
+    });
+    try {
+      await new Promise<void>((resolve) => setTimeout(resolve, 100));
+    } finally {
+      release.resolve(undefined);
+    }
+    expect((await manual).ok).toBe(true);
+    expect((await scheduled).sources.uqn).toBe(outcome);
+    expect(rss).toHaveBeenCalledTimes(scheduledRuns);
+    expect(
+      (await db.select().from(sourceRuns).where(eq(sourceRuns.sourceId, 'uqn')))
+        .filter((run) => run.outcome === 'succeeded')
+        .filter((run) => run.scheduledSlot?.getTime() === morning.getTime()),
+    ).toHaveLength(1);
+  },
+);
 
 it('recovers a claimed request after PostgreSQL ends the lock holder', async () => {
   await db

@@ -10,7 +10,7 @@ import {
   sourceRuns,
   sources,
 } from '../../server/db/schema';
-import type { RunMode, SourceId, SourceCoverage } from './types';
+import type { FetchIntent, RunMode, SourceId, SourceCoverage } from './types';
 
 export type StartedSourceRun = typeof sourceRuns.$inferSelect;
 
@@ -34,6 +34,15 @@ export const successfulSourceSlot = (
     eq(sourceRuns.outcome, 'succeeded'),
   );
 
+export async function hasSourceFetchRequests(db: ReturnType<typeof getDb>) {
+  const [request] = await db
+    .select({ id: sourceFetchRequests.id })
+    .from(sourceFetchRequests)
+    .where(inArray(sourceFetchRequests.state, ['pending', 'claimed']))
+    .limit(1);
+  return Boolean(request);
+}
+
 export async function beginSourceRun(
   client: PoolClient,
   sourceId: SourceId,
@@ -41,6 +50,7 @@ export async function beginSourceRun(
   slot: Date,
   startedAt: Date,
   reminderBatchId?: string,
+  intent?: FetchIntent,
 ) {
   return sourceClientDb(client).transaction(async (tx) => {
     const [source] = await tx
@@ -85,6 +95,8 @@ export async function beginSourceRun(
             .where(activeRequest(sourceId))
             .for('update')
         : [];
+    if (intent === 'claim-only' && !request)
+      return { status: 'no_request' } as const;
     const [covered] =
       mode === 'normal'
         ? await tx

@@ -71,12 +71,20 @@ describe('runJob', () => {
 
   it.each([
     ['dispatch', ['--silent']],
+    ['dispatch', ['--claim-only']],
     ['fetch', ['--unknown']],
     ['fetch', ['--silent', '--silent']],
+    ['fetch', ['--claim-only', '--silent']],
   ] as const)('rejects flags for %s %s before probing', async (kind, args) => {
     const deps = fixture();
     expect(await runJob(kind, args, deps)).toBe(2);
     expect(deps.ready).not.toHaveBeenCalled();
     expect(deps.close).not.toHaveBeenCalled();
+  });
+
+  it('passes the claim-only intent to the fetch runner', async () => {
+    const deps = fixture();
+    expect(await runJob('fetch', ['--claim-only'], deps)).toBe(0);
+    expect(deps.fetch).toHaveBeenCalledExactlyOnceWith('claim-only');
   });
 });

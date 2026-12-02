@@ -19,6 +19,7 @@ RUN apt-get update \
 ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=builder --chown=node:node /app/.next/standalone/ ./
 COPY --from=builder --chown=node:node /app/dist/jobs/ ./jobs/
+COPY --from=builder --chown=node:node /app/drizzle/ ./drizzle/
 EXPOSE 3000
 USER node
 CMD ["node", "server.js"]
