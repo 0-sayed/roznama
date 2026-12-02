@@ -273,7 +273,21 @@ export function SettingsView({
           <div dir="ltr" className="settings-account">
             {email}
           </div>
-          <form action="/api/auth/sign-out" method="post">
+          <form
+            action="/api/auth/sign-out"
+            method="post"
+            onSubmit={({ currentTarget }) => {
+              const field = currentTarget.elements.namedItem('installationId');
+              if (!(field instanceof HTMLInputElement)) return;
+              try {
+                field.value =
+                  localStorage.getItem(installationStorageKey) ?? '';
+              } catch {
+                field.value = '';
+              }
+            }}
+          >
+            <input type="hidden" name="installationId" />
             <button type="submit" className="onboarding-secondary">
               {copy.signOut}
             </button>

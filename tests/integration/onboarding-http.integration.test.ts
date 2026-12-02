@@ -91,6 +91,27 @@ function cookies(response: Response) {
     .join('; ');
 }
 
+it('normalizes a rejected sign-out into a non-cacheable response', async () => {
+  const responseApi: {
+    signOut(options: { headers: Headers; asResponse: true }): Promise<Response>;
+  } = auth.api;
+  const signOut = vi
+    .spyOn(responseApi, 'signOut')
+    .mockResolvedValueOnce(
+      Response.json({ message: 'internal detail' }, { status: 429 }),
+    );
+  try {
+    const response = await http.authSignOut(
+      request({}, { path: '/api/auth/sign-out' }),
+    );
+    expect(response.status).toBe(429);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({ error: 'auth_failed' });
+  } finally {
+    signOut.mockRestore();
+  }
+});
+
 it('bounds anonymous staging by IP even when neither auth provider is enabled', async () => {
   const anonymous = createOnboardingHttp({
     db,

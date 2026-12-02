@@ -104,6 +104,14 @@ export async function simulatedInstallation(email: string) {
     return installation.id;
   });
 }
+export async function installationIsActive(id: string) {
+  const [installation] = await db()
+    .select({ active: pushSubscriptions.active })
+    .from(pushSubscriptions)
+    .where(eq(pushSubscriptions.id, id));
+  return installation?.active;
+}
+
 export async function simulatedAcceptance(id: string, eventId: string) {
   await db().transaction(async (tx) => {
     await lockDeliveryWrites(tx);

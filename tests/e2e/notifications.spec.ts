@@ -56,6 +56,16 @@ test('iPhone WebKit prompts after an installed tap and saves the installation', 
     await push.focus();
     await push.press('Enter');
     await expect(page.getByText(notificationCopy.enabled)).toBeVisible();
+    expect(await page.context().cookies(origin)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: origin.startsWith('https:')
+            ? '__Host-roznama-push-installation'
+            : 'roznama-push-installation',
+          httpOnly: true,
+        }),
+      ]),
+    );
     expect(await pushCalls(page)).toBe(1);
     expect((await calendarPreferences(email))?.channel).toBe('push');
     await expect.soft(push).toHaveCount(0);

@@ -12,7 +12,11 @@ import {
 } from '../../src/modules/sources/taxonomy';
 import { requiredFixture } from '../fixtures/calendar/seed';
 import { detectSettings } from '../fixtures/settings/detector.mjs';
-import { simulatePush } from '../fixtures/reminders/browser';
+import {
+  installationIsActive,
+  simulatedInstallation,
+  simulatePush,
+} from '../fixtures/reminders/browser';
 import {
   blockExternalBrowserRequests,
   browserCalendarChoices,
@@ -741,9 +745,25 @@ test('signs out only the current device', async ({
   page,
   browser,
   baseURL,
+  browserName,
 }) => {
   const origin = requiredFixture(baseURL);
   await openSettings(page, origin);
+  const currentInstallation = await simulatedInstallation(address);
+  const otherInstallation = await simulatedInstallation(address);
+  if (browserName === 'chromium') {
+    await page.context().addCookies([
+      {
+        name: 'roznama-push-installation',
+        value: currentInstallation,
+        url: origin,
+      },
+    ]);
+  } else {
+    await page.evaluate((id) => {
+      localStorage.setItem('roznama:push-installation', id);
+    }, currentInstallation);
+  }
   const cookieJar = await page.context().cookies(origin);
   const other = await browser.newPage({ baseURL: origin });
   try {
@@ -773,6 +793,7 @@ test('signs out only the current device', async ({
         ).status(),
       ).toBe(403);
     }
+    expect(await installationIsActive(currentInstallation)).toBe(true);
     const response = page.waitForResponse(
       (value) =>
         new URL(value.url()).pathname === endpoint &&
@@ -781,6 +802,8 @@ test('signs out only the current device', async ({
     await signOut.click();
     expect((await response).status()).toBe(303);
     await expect(page).toHaveURL(origin + '/');
+    expect(await installationIsActive(currentInstallation)).toBe(false);
+    expect(await installationIsActive(otherInstallation)).toBe(true);
     await expect(
       page.getByRole('heading', { name: deck.home.title }),
     ).toBeVisible();
