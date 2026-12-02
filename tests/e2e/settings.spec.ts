@@ -14,6 +14,7 @@ import { requiredFixture } from '../fixtures/calendar/seed';
 import { detectSettings } from '../fixtures/settings/detector.mjs';
 import { simulatePush } from '../fixtures/reminders/browser';
 import {
+  blockExternalBrowserRequests,
   browserCalendarChoices,
   calendarPreferences,
   fixture,
@@ -429,6 +430,67 @@ test('recovers the current link after losing a committed rotation response', asy
   expect(Boolean(current && current !== previous)).toBe(true);
 });
 
+test('delete confirmation contrast and focus', async ({ page, baseURL }) => {
+  await openSettings(page, requiredFixture(baseURL));
+  const open = page.getByRole('button', { name: deck.settings.delete });
+  const dialog = page.getByRole('dialog', { name: deck.deletion.dialogAria });
+  const cancel = dialog.getByRole('button', { name: deck.deletion.cancel });
+  const confirm = dialog.getByRole('button', { name: deck.deletion.confirm });
+  for (const [colorScheme, background, foreground] of [
+    ['light', 'rgb(159, 47, 42)', 'rgb(255, 245, 244)'],
+    ['dark', 'rgb(245, 149, 137)', 'rgb(41, 10, 7)'],
+  ] as const) {
+    await page.emulateMedia({ colorScheme });
+    await open.click();
+    await expect(
+      dialog.getByText(deck.deletion.body, { exact: true }),
+    ).toBeVisible();
+    await expect(cancel).toBeFocused();
+    await expect(confirm).toHaveCSS('background-color', background);
+    await expect(confirm).toHaveCSS('color', foreground);
+    const ratios = await confirm.evaluate((button) => {
+      function luminance(color: string) {
+        const channels = (color.match(/\d+/g) ?? []).map((value) => {
+          const channel = Number(value) / 255;
+          return channel <= 0.04045
+            ? channel / 12.92
+            : ((channel + 0.055) / 1.055) ** 2.4;
+        });
+        const [red, green, blue] = channels;
+        if (red === undefined || green === undefined || blue === undefined) {
+          throw new Error('Expected an RGB color');
+        }
+        return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+      }
+      function contrast(first: string, second: string) {
+        const lightness = [luminance(first), luminance(second)];
+        return (
+          (Math.max(...lightness) + 0.05) / (Math.min(...lightness) + 0.05)
+        );
+      }
+      const style = getComputedStyle(button);
+      const surface = button.closest('dialog');
+      if (!surface) throw new Error('Missing deletion dialog');
+      return [
+        contrast(style.color, style.backgroundColor),
+        contrast(
+          style.backgroundColor,
+          getComputedStyle(surface).backgroundColor,
+        ),
+      ];
+    });
+    expect(ratios[0]).toBeGreaterThanOrEqual(4.5);
+    expect(ratios[1]).toBeGreaterThanOrEqual(3);
+    await page.keyboard.press('Shift+Tab');
+    await expect(confirm).toBeFocused();
+    await expect(confirm).toHaveCSS('outline-style', 'solid');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(open).toBeFocused();
+  }
+});
+
 test('cancels_and_confirms_account_deletion', async ({ page, baseURL }) => {
   await openSettings(page, requiredFixture(baseURL));
   const open = page.getByRole('button', { name: deck.settings.delete });
@@ -443,6 +505,10 @@ test('cancels_and_confirms_account_deletion', async ({ page, baseURL }) => {
   await expect(dialog).toHaveCount(0);
   expect(await calendarPreferences(address)).toBeTruthy();
   await expect(open).toBeFocused();
+  const noticeKey = 'roznama:account-deleted';
+  expect(
+    await page.evaluate((key) => sessionStorage.getItem(key), noticeKey),
+  ).toBeNull();
 
   await open.click();
   const confirm = dialog.getByRole('button', { name: deck.deletion.confirm });
@@ -461,8 +527,17 @@ test('cancels_and_confirms_account_deletion', async ({ page, baseURL }) => {
   await confirm.click();
   await expect(dialog.getByRole('alert')).toBeVisible();
   await expect(confirm).toBeEnabled();
+  expect(
+    await page.evaluate((key) => sessionStorage.getItem(key), noticeKey),
+  ).toBeNull();
   await confirm.click();
   await expect(page).toHaveURL(new URL('/', requiredFixture(baseURL)).href);
+  const notice = page
+    .getByRole('status')
+    .filter({ hasText: deck.home.deletedToast });
+  await expect(notice).toBeVisible();
+  await page.reload();
+  await expect(notice).toHaveCount(0);
   await page.goto('/settings');
   await expect(page).toHaveURL(/\/sign-in$/);
 });
@@ -631,4 +706,99 @@ test('checks_standalone_feed_log_canary', async ({ page, baseURL }, info) => {
     paths: [old, current, malformed].map((link) => new URL(link).pathname),
   });
   expect(result).toEqual({ clean: true });
+});
+
+test('settings edit names', async ({ page, baseURL }) => {
+  await openSettings(page, requiredFixture(baseURL));
+  const copy = deck.settings;
+  for (const [label, path] of [
+    [copy.classification.uq, '/settings/build'],
+    [copy.classification.is, '/settings/build'],
+    [copy.labels.events, '/settings/build'],
+    [copy.labels.reminders, '/settings/reminders'],
+  ] as const) {
+    const edit = page.getByRole('link', {
+      name: `${copy.edit} ${label}`,
+      exact: true,
+    });
+    await expect(edit).toHaveCount(1);
+    await edit.click();
+    await expect(page).toHaveURL(new URL(path, requiredFixture(baseURL)).href);
+    await page.goto('/settings');
+  }
+  await page
+    .getByRole('button', {
+      name: `${copy.edit} ${copy.labels.channel}`,
+      exact: true,
+    })
+    .click();
+  await expect(
+    page.getByRole('dialog', { name: deck.channel.title }),
+  ).toBeVisible();
+});
+
+test('signs out only the current device', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const origin = requiredFixture(baseURL);
+  await openSettings(page, origin);
+  const cookieJar = await page.context().cookies(origin);
+  const other = await browser.newPage({ baseURL: origin });
+  try {
+    await blockExternalBrowserRequests(other.context(), origin);
+    await signInForCalendar(other, { baseURL: origin, email: address });
+    await other.goto('/settings');
+    await expect(
+      other.getByRole('heading', { name: deck.settings.title }),
+    ).toBeVisible();
+    const signOut = page.getByRole('button', {
+      name: deck.settings.signOut,
+      exact: true,
+    });
+    await expect(signOut).toBeVisible();
+    const endpoint = '/api/auth/sign-out';
+    expect(
+      (await page.request.get(endpoint, { maxRedirects: 0 })).status(),
+    ).toBe(404);
+    const rejectedOrigins: Record<string, string>[] = [
+      {},
+      { origin: 'https://invalid.example' },
+    ];
+    for (const headers of rejectedOrigins) {
+      expect(
+        (
+          await page.request.post(endpoint, { headers, maxRedirects: 0 })
+        ).status(),
+      ).toBe(403);
+    }
+    const response = page.waitForResponse(
+      (value) =>
+        new URL(value.url()).pathname === endpoint &&
+        value.request().method() === 'POST',
+    );
+    await signOut.click();
+    expect((await response).status()).toBe(303);
+    await expect(page).toHaveURL(origin + '/');
+    await expect(
+      page.getByRole('heading', { name: deck.home.title }),
+    ).toBeVisible();
+    expect(
+      (await page.context().cookies(origin)).filter(({ name }) =>
+        name.endsWith('better-auth.session_token'),
+      ),
+    ).toHaveLength(0);
+    for (const path of ['/calendar', '/settings']) {
+      await page.goto(path);
+      await expect(page).toHaveURL(origin + '/sign-in');
+    }
+    await page.context().addCookies(cookieJar);
+    await page.goto('/calendar');
+    await expect(page).toHaveURL(origin + '/sign-in');
+    await other.goto('/');
+    await expect(other).toHaveURL(origin + '/calendar');
+  } finally {
+    await other.close();
+  }
 });

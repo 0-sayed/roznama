@@ -417,6 +417,18 @@ for (const scenario of [
         await expect(
           page.getByText(/تعذّر تحديث المصدر|تحديث المصدر قديم/),
         ).toBeVisible();
+      if (scenario === 'stale' || scenario === 'empty-stale') {
+        const row = page
+          .locator('.calendar-status li[data-degraded="true"]')
+          .filter({ hasText: /تعذّر تحديث المصدر|تحديث المصدر قديم/ })
+          .first();
+        const warning = row.getByText(/تعذّر تحديث المصدر|تحديث المصدر قديم/);
+        const lastSuccess = row.locator('time');
+        await expect(lastSuccess).toHaveAttribute('datetime', /^\d{4}-/);
+        const date = requiredFixture(await lastSuccess.boundingBox());
+        const problem = requiredFixture(await warning.boundingBox());
+        expect(problem.y).toBeGreaterThanOrEqual(date.y + date.height);
+      }
       if (scenario === 'stale')
         await expect(
           page.getByText(requiredFixture(records.tomorrow).title, {
@@ -551,6 +563,14 @@ test('month view uses Riyadh defaults, dates and the selected agenda', async ({
     new RegExp('أحداث: ' + expectedEvents.length.toString() + '،'),
   );
   await expect(todayCell.locator('.calendar-cell-hijri')).toHaveText(/\d+/);
+  await expect(grid.locator('thead th')).toHaveCount(7);
+  const hijri = todayCell.locator('.calendar-cell-hijri');
+  await expect(hijri).toHaveCSS('font-size', '11px');
+  const dots = todayCell.locator('.calendar-cell-dots');
+  await expect(dots.locator('span')).toHaveCount(3);
+  const numeral = requiredFixture(await hijri.boundingBox());
+  const markers = requiredFixture(await dots.boundingBox());
+  expect(markers.y - (numeral.y + numeral.height)).toBeGreaterThanOrEqual(3);
   await capture(page, testInfo, 'month');
   const emptyCell = grid
     .locator('[data-cell-day][data-event-count="0"]')
@@ -595,6 +615,25 @@ test('detail shows legal evidence, consultation actions and stable calendar link
   await expect(page.getByText('غير محدد في النص')).toBeVisible();
   await expect(page.getByText('تاريخ البوابة')).toBeVisible();
   await expect(page.getByText('09-12-2026 00:00')).toBeVisible();
+  const portal = page
+    .locator('.calendar-detail-rows > div')
+    .filter({ hasText: 'تاريخ البوابة' });
+  const align = await portal.evaluate((row) => {
+    const label = row.querySelector('dt');
+    const timestamp = row.querySelector('bdi');
+    if (!label || !timestamp) throw new Error('Missing portal timestamp');
+    const textRange = document.createRange();
+    textRange.selectNodeContents(timestamp);
+    return {
+      direction: getComputedStyle(timestamp).direction,
+      edgeGap: Math.abs(
+        label.getBoundingClientRect().right -
+          textRange.getBoundingClientRect().right,
+      ),
+    };
+  });
+  expect(align.edgeGap).toBeLessThan(2);
+  expect(align.direction).toBe('ltr');
   await expect(page.getByText(/180/)).toBeVisible();
   await expect(
     page.getByRole('link', { name: 'اقرأ النص الرسمي في أم القرى' }),
