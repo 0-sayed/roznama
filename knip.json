@@ -3,7 +3,8 @@
   "entry": [
     "scripts/*.mjs",
     "scripts/source-test-db.ts",
-    "src/jobs/{fetch,dispatch}.ts",
+    "src/jobs/{fetch,dispatch,migrate}.ts",
+    "tests/fixtures/admin/rehearsal.ts",
     "tests/fixtures/onboarding/{start-e2e,google-fetch-preload}.mjs",
     "tests/fixtures/sources/{fetch-preload.mjs,job.ts}",
     "tests/fixtures/reminders/{freeze-clock.mjs,job.ts}"

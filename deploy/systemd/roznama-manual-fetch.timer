@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule Roznama source request claim
+
+[Timer]
+OnCalendar=*-*-* *:*:00 Asia/Riyadh
+AccuracySec=1s
+Persistent=false
+Unit=roznama-manual-fetch.service
+
+[Install]
+WantedBy=timers.target

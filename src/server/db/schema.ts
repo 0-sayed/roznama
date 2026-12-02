@@ -177,6 +177,7 @@ export const sources = pgTable(
     id: text('id').$type<SourceId>().primaryKey(),
     lastSuccessAt: time('last_success_at'),
     lastAttemptAt: time('last_attempt_at'),
+    lastRequestAt: time('last_request_at'),
     blockedUntil: time('blocked_until'),
     coverage: jsonb('coverage').$type<SourceCoverage>().notNull().default({}),
   },

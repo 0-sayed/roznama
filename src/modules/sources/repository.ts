@@ -10,12 +10,38 @@ import {
   sourceRuns,
   sources,
 } from '../../server/db/schema';
-import type { RunMode, SourceId, SourceCoverage } from './types';
+import type { FetchIntent, RunMode, SourceId, SourceCoverage } from './types';
 
 export type StartedSourceRun = typeof sourceRuns.$inferSelect;
 
 export function sourceClientDb(client: PoolClient) {
   return drizzle(client, { schema });
+}
+
+export async function reserveSourceRequest(
+  client: PoolClient,
+  source: SourceId,
+  spacing: number,
+) {
+  const { rows } = await client.query<{ delay: number }>(
+    `update sources
+     set last_request_at = greatest(clock_timestamp(), last_request_at + $2 * interval '1 millisecond')
+     where id = $1
+     returning greatest(0, extract(epoch from last_request_at - clock_timestamp()) * 1000)::double precision as delay`,
+    [source, spacing],
+  );
+  if (!rows[0]) throw new Error('Missing source pacing state');
+  return Math.ceil(rows[0].delay);
+}
+
+export async function recordSourceRequest(
+  client: PoolClient,
+  source: SourceId,
+) {
+  await client.query(
+    'update sources set last_request_at = greatest(last_request_at, clock_timestamp()) where id = $1',
+    [source],
+  );
 }
 
 const activeRequest = (source: SourceId) =>
@@ -34,6 +60,15 @@ export const successfulSourceSlot = (
     eq(sourceRuns.outcome, 'succeeded'),
   );
 
+export async function hasSourceFetchRequests(db: ReturnType<typeof getDb>) {
+  const [request] = await db
+    .select({ id: sourceFetchRequests.id })
+    .from(sourceFetchRequests)
+    .where(inArray(sourceFetchRequests.state, ['pending', 'claimed']))
+    .limit(1);
+  return Boolean(request);
+}
+
 export async function beginSourceRun(
   client: PoolClient,
   sourceId: SourceId,
@@ -41,6 +76,7 @@ export async function beginSourceRun(
   slot: Date,
   startedAt: Date,
   reminderBatchId?: string,
+  intent?: FetchIntent,
 ) {
   return sourceClientDb(client).transaction(async (tx) => {
     const [source] = await tx
@@ -85,6 +121,8 @@ export async function beginSourceRun(
             .where(activeRequest(sourceId))
             .for('update')
         : [];
+    if (intent === 'claim-only' && !request)
+      return { status: 'no_request' } as const;
     const [covered] =
       mode === 'normal'
         ? await tx

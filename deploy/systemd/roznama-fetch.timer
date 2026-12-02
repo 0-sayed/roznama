@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule Roznama scheduled source fetch
+
+[Timer]
+OnCalendar=*-*-* 07,17:30:00 Asia/Riyadh
+AccuracySec=1s
+Persistent=true
+Unit=roznama-fetch.service
+
+[Install]
+WantedBy=timers.target

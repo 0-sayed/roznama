@@ -43,17 +43,7 @@ The Arabic shell is at `/`. The database readiness route is at `/api/health`. Th
 
 Start the test database service before you run `pnpm test:integration` or `pnpm job:fetch --silent`. Both commands require a local `roznama_test` database. The local fetch command always uses portal fixtures. Both commands preload a Node guard that allows TCP connections only to literal loopback addresses and blocks external DNS and UDP. This also works on GitHub runners without network namespaces or extra host tools.
 
-Build the production image with `docker build -t roznama:t000 .`. The image listens on port `3000`. The planned VPS Compose deployment under `/opt/roznama` maps `127.0.0.1:3200:3000` behind the existing Caddy and keeps PostgreSQL 17 private.
-
-Run future host schedules from `/opt/roznama` with the deployed app service configuration. The production fetch bundle requires `--live`, `NODE_ENV=production`, and an honest `SOURCE_USER_AGENT`. Add `--silent` for a backfill that records changes without immediate notices.
-
-```sh
-docker compose -p roznama run --rm --no-deps -T app node /app/jobs/fetch.cjs --live
-docker compose -p roznama run --rm --no-deps -T app node /app/jobs/fetch.cjs --live --silent
-docker compose -p roznama run --rm --no-deps -T app node /app/jobs/dispatch.cjs
-```
-
-The planned fetch times are 07:30 and 17:30 in `Asia/Riyadh`. Dispatch runs every 15 minutes. Keep daily database backups off-host for 14 days.
+Use the [operations runbook](deploy/README.md) for the production Compose release, schedules, backups, and owner handover. The image listens on port `3000`.
 
 The logical reminder key is `(event_id, schedule_version, lead_days, user_id, channel)`. The change notice key is `(batch_id, user_id)` across the sources in one fetch.
 Push attempts track acceptance per installation generation. An acknowledgment confirms provider acceptance.

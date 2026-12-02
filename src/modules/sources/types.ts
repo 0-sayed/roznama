@@ -1,5 +1,6 @@
 export type SourceId = 'uqn' | 'istitlaa';
 export type RunMode = 'normal' | 'silent';
+export type FetchIntent = 'scheduled' | 'backfill' | 'claim-only';
 export type Day = string;
 
 interface PortalValidators {

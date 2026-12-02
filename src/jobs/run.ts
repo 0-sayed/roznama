@@ -4,16 +4,17 @@ import { createPortalGet } from '../modules/sources/http';
 import { runSourceFetches } from '../modules/sources/runner';
 import { runDispatch } from '../modules/reminders/dispatch';
 import type { RunMode } from '../modules/sources/types';
-import { closeDb, probeDb } from '../server/db/client';
+import { closeDb } from '../server/db/client';
 import { readShellEnv } from '../server/env/schema';
 import { logger, safeFailure } from '../server/logging';
+import { requireReleaseSchema } from './release-schema';
 
 type JobKind = 'fetch' | 'dispatch';
 type JobExit = 0 | 1 | 2;
 
 interface JobDeps {
   ready(): Promise<void>;
-  fetch(mode: RunMode): Promise<boolean>;
+  fetch(mode: RunMode | 'claim-only'): Promise<boolean>;
   dispatch(): Promise<void>;
   close(): Promise<void>;
   log: Pick<Logger, 'info' | 'error'>;
@@ -27,7 +28,9 @@ export async function runJob(
 ): Promise<JobExit> {
   const silent =
     kind === 'fetch' && args.length === 1 && args[0] === '--silent';
-  if (args.length && !silent) {
+  const claimOnly =
+    kind === 'fetch' && args.length === 1 && args[0] === '--claim-only';
+  if (args.length && !silent && !claimOnly) {
     deps.log.error(
       { event: 'job.invalid_arguments', job: kind },
       'Unsupported job arguments',
@@ -35,10 +38,11 @@ export async function runJob(
     return 2;
   }
 
+  const mode = claimOnly ? 'claim-only' : silent ? 'silent' : 'normal';
   const fields = {
     job: kind,
     runId: deps.newRunId(),
-    mode: silent ? 'silent' : 'normal',
+    mode,
     timeZone: 'Asia/Riyadh',
   };
   deps.log.info({ event: 'job.started', ...fields }, 'Job started');
@@ -49,7 +53,7 @@ export async function runJob(
     await deps.ready();
     databaseReady = true;
     if (kind === 'dispatch') await deps.dispatch();
-    if (kind === 'fetch' && !(await deps.fetch(silent ? 'silent' : 'normal'))) {
+    if (kind === 'fetch' && !(await deps.fetch(mode))) {
       throw new Error('A source did not complete');
     }
   } catch (error) {
@@ -101,18 +105,24 @@ export async function runEntrypoint(
       if (entry.kind === 'fetch') config = entry.configure();
       databaseUrl =
         config?.databaseUrl ?? readShellEnv(process.env).databaseUrl;
-      return probeDb(databaseUrl);
+      return requireReleaseSchema(databaseUrl);
     },
     async fetch(mode) {
       if (!config) throw new Error('Source runner is not configured');
       const { databaseUrl, userAgent, fetch } = config;
       const result = await runSourceFetches({
         databaseUrl,
-        mode,
+        mode: mode === 'silent' ? 'silent' : 'normal',
+        intent:
+          mode === 'claim-only'
+            ? mode
+            : mode === 'silent'
+              ? 'backfill'
+              : 'scheduled',
         now: () => new Date(),
         log: logger,
-        getForSource: (source, signal) =>
-          createPortalGet(source, { userAgent, signal, fetch }),
+        getForSource: (source, signal, pacing) =>
+          createPortalGet(source, { userAgent, signal, fetch, pacing }),
       });
       return result.ok;
     },

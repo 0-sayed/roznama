@@ -1,22 +1,27 @@
 import { desc, eq, sql } from 'drizzle-orm';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { PoolClient } from 'pg';
 import type { Logger } from 'pino';
-import { getPool, type getDb } from '../../server/db/client';
+import { getPool, getDb } from '../../server/db/client';
 import { withReminderFetchBatch } from '../reminders/batches';
 import { sources, sourceRuns } from '../../server/db/schema';
 import { addDays, riyadhDay } from './dates';
+import { portalRequestSpacingMs, type PortalRequestPacing } from './http';
 import { commitCompleteSnapshot, finishIncompleteRun } from './ingest';
 import { readIstitlaa } from './istitlaa';
 import {
   beginSourceRun,
+  hasSourceFetchRequests,
   readTrackedConsultations,
   readUqnHistory,
+  recordSourceRequest,
+  reserveSourceRequest,
   sourceClientDb,
   successfulSourceSlot,
   type StartedSourceRun,
 } from './repository';
 import { readUqn } from './uqn';
-import type { PortalGet, RunMode, SourceId } from './types';
+import type { FetchIntent, PortalGet, RunMode, SourceId } from './types';
 
 const sourceIds = ['uqn', 'istitlaa'] as const;
 const lockKeys = { uqn: 1, istitlaa: 2 };
@@ -37,12 +42,23 @@ function slotsAt(now: Date) {
 }
 
 type Status =
-  'locked' | 'completed' | 'blocked' | 'succeeded' | 'incomplete' | 'failed';
+  | 'locked'
+  | 'completed'
+  | 'blocked'
+  | 'succeeded'
+  | 'incomplete'
+  | 'failed'
+  | 'no_request';
 interface FetchOptions {
   databaseUrl: string;
   mode: RunMode;
+  intent?: FetchIntent;
   now: () => Date;
-  getForSource: (source: SourceId, signal: AbortSignal) => PortalGet;
+  getForSource: (
+    source: SourceId,
+    signal: AbortSignal,
+    pacing: PortalRequestPacing,
+  ) => PortalGet;
   log: Pick<Logger, 'info' | 'warn' | 'error'>;
 }
 
@@ -63,10 +79,24 @@ async function lockedFetch(
       slot,
       now(),
       options.reminderBatchId,
+      options.intent,
     );
     if (selection.status !== 'started') return selection.status;
     run = selection.run;
-    const transport = getForSource(source, signal);
+    const transport = getForSource(source, signal, {
+      async wait() {
+        const delay = await reserveSourceRequest(
+          client,
+          source,
+          portalRequestSpacingMs,
+        );
+        if (delay > 0) await sleep(delay, undefined, { signal });
+      },
+      async record() {
+        // Include responses and network errors close to a lock handoff.
+        if (!signal.aborted) await recordSourceRequest(client, source);
+      },
+    });
     const result =
       source === 'uqn'
         ? await readUqn(transport, {
@@ -155,12 +185,13 @@ async function runSource(
     client = await getPool(options.databaseUrl).connect();
     client.on('error', abort);
     client.on('end', abort);
-    const response = await client.query<{ locked: boolean }>(
-      'select pg_try_advisory_lock($1, $2) as locked',
-      params,
-    );
-    locked = response.rows[0]?.locked === true;
-    if (!locked) {
+    for (;;) {
+      const response = await client.query<{ locked: boolean }>(
+        'select pg_try_advisory_lock($1, $2) as locked',
+        params,
+      );
+      locked = response.rows[0]?.locked === true;
+      if (locked) break;
       if (options.mode === 'normal') {
         const [covered] = await sourceClientDb(client)
           .select({ id: sourceRuns.id })
@@ -168,7 +199,12 @@ async function runSource(
           .where(successfulSourceSlot(source, slot));
         if (covered) return 'completed';
       }
-      return 'locked';
+      if (options.intent !== 'scheduled') return 'locked';
+      // Keep this slot until the lock holder either covers it or exits.
+      // The scheduled service sets the total time budget.
+      await sleep(portalRequestSpacingMs, undefined, {
+        signal: controller.signal,
+      });
     }
     return await lockedFetch(client, source, slot, controller.signal, options);
   } catch {
@@ -199,6 +235,18 @@ async function runSource(
 }
 
 export async function runSourceFetches(options: FetchOptions) {
+  if (
+    options.intent === 'claim-only' &&
+    !(await hasSourceFetchRequests(getDb(options.databaseUrl)))
+  ) {
+    return {
+      sources: { uqn: 'no_request', istitlaa: 'no_request' } as Record<
+        SourceId,
+        Status
+      >,
+      ok: true,
+    };
+  }
   return withReminderFetchBatch(
     getPool(options.databaseUrl),
     options.now,
@@ -226,7 +274,13 @@ async function runFetchBatch(
   return {
     sources: results,
     ok: Object.values(results).every(
-      (state) => state === 'succeeded' || state === 'completed',
+      (state) =>
+        state === 'succeeded' ||
+        state === 'completed' ||
+        (options.intent === 'claim-only' &&
+          (state === 'no_request' ||
+            state === 'blocked' ||
+            state === 'locked')),
     ),
   };
 }
