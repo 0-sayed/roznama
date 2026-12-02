@@ -268,6 +268,11 @@ export function SettingsView({
           <div dir="ltr" className="settings-account">
             {email}
           </div>
+          <form action="/api/auth/sign-out" method="post">
+            <button type="submit" className="onboarding-secondary">
+              {copy.signOut}
+            </button>
+          </form>
         </div>
       </div>
       <p className="onboarding-note">{copy.immediateNote}</p>

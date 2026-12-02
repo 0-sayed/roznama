@@ -208,6 +208,24 @@ export function createOnboardingHttp({
       }
     },
 
+    async authSignOut(request: Request) {
+      if (!assertSameOrigin(request, origin)) return json(authFailed, 403);
+      if (!auth) return json(authFailed, 503);
+      const response = await auth.api.signOut({
+        headers: request.headers,
+        asResponse: true,
+      });
+      if (!response.ok) return response;
+      const headers = new Headers({
+        'Cache-Control': 'no-store',
+        Location: '/',
+      });
+      for (const cookie of response.headers.getSetCookie()) {
+        headers.append('Set-Cookie', cookie);
+      }
+      return new Response(null, { status: 303, headers });
+    },
+
     async authCallback(request: Request) {
       if (
         request.method !== 'GET' ||
