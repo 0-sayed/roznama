@@ -31,7 +31,7 @@ Stop if any checked mount has less than 1 GiB free. The script uses projects `ro
 2. Use `/opt/roznama-staging`, Compose project `roznama_staging`, and a free loopback port such as 13210.
 3. Use database `roznama_staging`, a project-scoped volume, and an independent backup status directory.
 4. Give staging its own provider credentials, stable feed secret, and off-host prefix.
-5. Use the release commands below with the staging project and paths. Add only the staging site to Caddy.
+5. Use the release commands below with the staging project, paths, and loopback port. Add only the staging site to Caddy. Replace both placeholders in the site snippet with the staging domain and its `ROZNAMA_BIND_PORT`.
 6. Populate staging with approved fixtures. Start jobs manually for authorized staging delivery tests.
 7. Record readiness, admin access, proxy privacy, backup, restore, and device results. Obtain separate approval before production.
 
@@ -61,7 +61,7 @@ dc up -d --wait postgres &&
   curl --fail --silent http://127.0.0.1:3200/api/health
 ```
 
-9. Replace `__ROZNAMA_DOMAIN__` in the snippet with the approved domain. Add or replace only the Roznama block in `/opt/caddy/Caddyfile`.
+9. Replace `__ROZNAMA_DOMAIN__` with the approved domain and `__ROZNAMA_BIND_PORT__` with 3200. Add or replace only the Roznama block in `/opt/caddy/Caddyfile`.
 10. Validate the shared Caddyfile from its existing service with the normal mounts and plugins. Review the diff before reloading through that service.
 11. Verify HTTPS and security headers. Send a synthetic forged header and confirm that the upstream receives the peer client IP.
 12. Require runtime debug logging to be disabled. Verify that synthetic feed path and query values stay out of access and error logs. If this gate fails, leave `CALENDAR_FEED_SECRET` empty before starting the pilot.
@@ -91,9 +91,9 @@ Compose gates web, fetch, and dispatch on the migration service. The packaged fe
 
 The backup job reads the active database from the same `DATABASE_URL` as web and jobs. Set the URL to the private `postgres` service and one plain database identifier. Omit query parameters and fragments. `POSTGRES_DB` only initializes the PostgreSQL volume.
 
-Each run creates a new timestamped encrypted PostgreSQL archive. The job decrypts the full stream and checks its listing with `pg_restore --list`. It compares the local and off-host ciphertext checksums. Only then can it prune managed archives beyond the 14-day Riyadh retention window. If a newer unverified archive exists, the job leaves expired copies in place.
+Each run creates a timestamped encrypted PostgreSQL archive. The job decrypts the stream and checks its listing with `pg_restore --list`. It signs the ciphertext and verifies the off-host copies of the archive and its `.sig` file. Only then can it prune managed files beyond the 14-day Riyadh retention window. If a newer unverified archive exists, the job leaves expired copies in place.
 
-Use a dedicated rclone prefix and a root-owned archive directory. Restrict `BACKUP_GPG_HOME` to the backup operator. Provision a dedicated key that the backup process can use for unattended verification. Keep an escrow copy of the private key outside the VPS in the owner’s encrypted vault.
+Use a dedicated rclone prefix and a root-owned archive directory. Restrict `BACKUP_GPG_HOME` to the backup operator. Provision GnuPG keys for unattended backup verification and signing. Set `BACKUP_GPG_SIGNER` to the approved primary signing fingerprint for this environment. Keep the required private keys in the owner’s encrypted vault outside the VPS.
 
 Record vault references in the private handover. Store the database, Better Auth, OAuth, SMTP, VAPID, feed, rclone, and recovery credentials in the owner’s vault.
 
@@ -101,7 +101,7 @@ The operator checks `/admin` after scheduled fetches and the daily backup. Assig
 
 For recovery, stop all four Roznama timers and wait for active jobs to exit. Preserve the database and encrypted archive. If the previous image supports the current schema, pin its known-good digest and recreate web. Verify readiness and admin diagnostics before resuming timers.
 
-If the schema prevents image rollback, approve a recovery window. Retrieve the exact verified `pre-upgrade` archive recorded for that migration. Retrieve the recovery key through the owner. Use a private operator keyring and a new `roznama_restore_*` database. Export `POSTGRES_USER` from the operator configuration.
+If the schema prevents image rollback, approve a recovery window. Retrieve the recorded `pre-upgrade` archive and its adjacent `.sig` file. Open a private operator keyring with the recovery key and the approved signer’s public key. Export the pinned `BACKUP_GPG_SIGNER` and `POSTGRES_USER` from the operator configuration. Allow disk space for a private ciphertext copy. Use a new `roznama_restore_*` database. The automated restore requires a valid signature from the pinned signer. Create a fresh signed snapshot before cutover.
 
 ```sh
 bash deploy/restore.sh --project roznama --env-file /opt/roznama/.env \

@@ -44,6 +44,7 @@ if [[ -f $status ]]; then
 fi
 failure=dump
 archive_temp=''
+signature_temp=''
 status_temp=''
 write_status() {
   local outcome="$1" code="$2"
@@ -60,6 +61,7 @@ finish() {
   local result=$?
   trap - EXIT
   if [[ -n $archive_temp ]]; then rm -f -- "$archive_temp"; fi
+  if [[ -n $signature_temp ]]; then rm -f -- "$signature_temp"; fi
   if [[ -n $status_temp ]]; then rm -f -- "$status_temp"; fi
   if (( result != 0 )); then
     write_status failed "\"$failure\"" || true
@@ -96,6 +98,7 @@ else
 fi
 
 failure=verify
+[[ ${BACKUP_GPG_SIGNER:-} =~ ^([[:xdigit:]]{40}|[[:xdigit:]]{64})$ ]]
 # Consume the full plaintext stream, including data past the archive listing,
 # so that GnuPG verifies the ciphertext through the end before anything prunes.
 gpg --batch --no-tty --pinentry-mode error --homedir "$BACKUP_GPG_HOME" \
@@ -103,11 +106,18 @@ gpg --batch --no-tty --pinentry-mode error --homedir "$BACKUP_GPG_HOME" \
   "${compose[@]}" exec -T postgres sh -c \
     'pg_restore --list >/dev/null; result=$?; cat >/dev/null || exit; exit "$result"' \
     2>/dev/null
+signature_temp="$(mktemp "$ROZNAMA_BACKUP_DIR/.sig-XXXXXX")"
+gpg --batch --no-tty --pinentry-mode error --homedir "$BACKUP_GPG_HOME" \
+  --local-user "${BACKUP_GPG_SIGNER}!" --detach-sign --output - -- "$archive_temp" >"$signature_temp" 2>/dev/null
+[[ -s $signature_temp ]]
+# Publish the archive last so a local restore discovers a complete pair.
+mv -- "$signature_temp" "$archive.sig"
+signature_temp=''
 mv -- "$archive_temp" "$archive"
 archive_temp=''
 
 archive_stamp() {
-  [[ $1 =~ ^roznama-([0-9]{4}-[0-9]{2}-[0-9]{2})((T[0-9]{15})-(daily|pre-upgrade))?\.dump\.gpg$ ]] || return 1
+  [[ $1 =~ ^roznama-([0-9]{4}-[0-9]{2}-[0-9]{2})((T[0-9]{15})-(daily|pre-upgrade))?\.dump\.gpg(\.sig)?$ ]] || return 1
   local value="${BASH_REMATCH[1]}" time="${BASH_REMATCH[3]}" normalized
   normalized="$(date -d "$value" +%F 2>/dev/null)" || return 1
   [[ $normalized == "$value" ]] || return 1
@@ -120,17 +130,20 @@ destination="${destination%/}"
 [[ $destination == *:* && -n ${destination##*:} && $destination != *$'\n'* &&
    -f ${BACKUP_RCLONE_CONFIG:-} ]]
 remote=(rclone --config "$BACKUP_RCLONE_CONFIG" --ask-password=false --retries 1 --low-level-retries 1)
-"${remote[@]}" copyto --immutable "$archive" "$destination/$name" >/dev/null 2>&1
-remote_hash="$("${remote[@]}" cat "$destination/$name" 2>/dev/null | sha256sum)"
-local_hash="$(sha256sum -- "$archive")"
-[[ ${remote_hash%% *} == "${local_hash%% *}" ]]
+for file in "$archive.sig" "$archive"; do
+  object="$destination/${file##*/}"
+  "${remote[@]}" copyto --immutable "$file" "$object" >/dev/null 2>&1
+  remote_hash="$("${remote[@]}" cat "$object" 2>/dev/null | sha256sum)"
+  local_hash="$(sha256sum -- "$file")"
+  [[ ${remote_hash%% *} == "${local_hash%% *}" ]]
+done
 
 failure=retention
 listing="$("${remote[@]}" lsf --files-only "$destination" 2>/dev/null)"
 shopt -s nullglob
 local_expired=()
 remote_expired=()
-for file in "$ROZNAMA_BACKUP_DIR"/roznama-*.dump.gpg; do
+for file in "$ROZNAMA_BACKUP_DIR"/roznama-*.dump.gpg "$ROZNAMA_BACKUP_DIR"/roznama-*.dump.gpg.sig; do
   if ! stored="$(archive_stamp "${file##*/}")"; then continue; fi
   if [[ $stored > $stamp ]]; then exit 1; fi
   if [[ ${stored%%T*} < $cutoff ]]; then

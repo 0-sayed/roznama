@@ -24,7 +24,7 @@ __ROZNAMA_DOMAIN__ {
 		Referrer-Policy no-referrer
 	}
 
-	reverse_proxy 127.0.0.1:3200 {
+	reverse_proxy 127.0.0.1:__ROZNAMA_BIND_PORT__ {
 		header_up X-Roznama-Client-IP {http.request.remote.host}
 	}
 

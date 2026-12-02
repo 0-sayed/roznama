@@ -81,7 +81,6 @@ export GOOGLE_CLIENT_ID='' GOOGLE_CLIENT_SECRET='' SMTP_HOST='' SMTP_PORT='' SMT
 export VAPID_PUBLIC_KEY='' VAPID_PRIVATE_KEY='' VAPID_SUBJECT='' ADMIN_EMAIL_ALLOWLIST=''
 export XDG_CONFIG_HOME="$scratch/caddy-config" XDG_DATA_HOME="$scratch/caddy-data"
 mkdir "$ROZNAMA_STATUS_DIR" "$scratch/out" "$scratch/image"
-chmod 2750 "$ROZNAMA_STATUS_DIR"
 
 if [[ ${ROZNAMA_REHEARSAL_REUSE_IMAGE:-0} == 1 ]]; then
   docker image inspect "$ROZNAMA_IMAGE" --format 'Reusing rehearsal image {{.Id}}'
@@ -108,6 +107,12 @@ DOCKERFILE
 fi
 disk
 
+# Match the node group used by the production image without requiring host sudo.
+docker run --rm --network none --user 0:0 --entrypoint sh \
+  --mount "type=bind,source=$ROZNAMA_STATUS_DIR,target=/status" "$ROZNAMA_IMAGE" \
+  -c 'chgrp 1000 /status && chmod 2750 /status'
+[[ $(stat -c '%g:%a' "$ROZNAMA_STATUS_DIR") == 1000:2750 ]]
+
 started=true
 "${compose[@]}" up -d --wait --wait-timeout 60 >"$evidence/08-compose.log" 2>&1
 printf '%s\n' 'Production Compose web and database are healthy.'
@@ -128,7 +133,7 @@ if [[ $mode == --jobs-only ]]; then exit 0; fi
 
 pnpm exec esbuild tests/fixtures/admin/rehearsal.ts --bundle --platform=node --target=node22 --format=cjs \
   --external:pg --external:pino --outfile="$scratch/rehearsal.cjs" >"$evidence/08-fixture-build.log" 2>&1
-"${compose[@]}" run --rm -T --no-deps --entrypoint node --env CALENDAR_FEED_SECRET \
+"${compose[@]}" run --rm -T --no-deps --user "$(id -u):$(id -g)" --entrypoint node --env CALENDAR_FEED_SECRET \
   -v "$scratch/rehearsal.cjs:/app/jobs/rehearsal.cjs:ro" \
   -v "$root/tests/fixtures/sources:/app/rehearsal-fixtures:ro" \
   -v "$scratch/out:/app/rehearsal-out" fetch /app/jobs/rehearsal.cjs \
@@ -152,7 +157,7 @@ bash tests/ops/caddy.test.sh >"$evidence/05-caddy.log" 2>&1
 {
   printf '{\n admin off\n auto_https disable_redirects\n skip_install_trust\n}\n'
   sed -e 's/__ROZNAMA_DOMAIN__/https:\/\/127.0.0.1:13443/' \
-    -e 's/127.0.0.1:3200/127.0.0.1:13200/' \
+    -e 's/__ROZNAMA_BIND_PORT__/13200/' \
     -e '/^https:.* {$/a\  bind 127.0.0.1\n  tls internal' deploy/Caddyfile.roznama
 } >"$scratch/Caddyfile"
 caddy validate --config "$scratch/Caddyfile" --adapter caddyfile >>"$evidence/05-caddy.log" 2>&1

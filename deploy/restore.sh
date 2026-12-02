@@ -20,7 +20,8 @@ done
 
 if [[ ! $target =~ ^roznama_restore_[a-z0-9_]{1,47}$ ||
   ! ${POSTGRES_USER:-} =~ ^[a-zA-Z_][a-zA-Z0-9_]{0,62}$ ||
-  ! -f $env_file || ! -s $archive || ! -d $keyring ]]; then
+  ! ${BACKUP_GPG_SIGNER:-} =~ ^([[:xdigit:]]{40}|[[:xdigit:]]{64})$ ||
+  ! -f $env_file || ! -s $archive || ! -s $archive.sig || ! -d $keyring ]]; then
   printf '%s\n' 'Restore requires an encrypted archive, an operator keyring and a new restore database.' >&2
   exit 2
 fi
@@ -34,7 +35,9 @@ if ! database="$(read_active_database "${compose[@]}")" || [[ $target == "$datab
   exit 2
 fi
 created=false
+scratch=''
 cleanup() {
+  if [[ -n $scratch ]]; then rm -r -- "$scratch"; fi
   if "$created"; then
     if ! "${compose[@]}" exec -T postgres dropdb --maintenance-db=postgres -U "$POSTGRES_USER" \
       --no-password "$target" >/dev/null 2>&1; then
@@ -45,13 +48,32 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 
+# Verify a private ciphertext copy and restore only those verified bytes.
+scratch="$(mktemp -d)"
+bytes="$(stat -Lc '%s' -- "$archive")"
+signature_bytes="$(stat -Lc '%s' -- "$archive.sig")"
+if ! (( signature_bytes <= 65536 )) ||
+  ! df -Pk -- "$scratch" | awk -v required="$(( (bytes + signature_bytes + 1023) / 1024 + 1048576 ))" \
+    'NR > 1 && $4 < required { low=1 } END { exit low }'; then
+  printf '%s\n' 'Restore needs space for the encrypted archive and a valid signature file.' >&2
+  exit 1
+fi
+cp -- "$archive" "$scratch/archive.gpg"
+cp -- "$archive.sig" "$scratch/archive.gpg.sig"
+if ! gpg --batch --no-tty --no-auto-key-retrieve --homedir "$keyring" --status-fd 1 \
+  --verify "$scratch/archive.gpg.sig" "$scratch/archive.gpg" 2>/dev/null |
+  awk -v pinned="${BACKUP_GPG_SIGNER^^}" '$1 == "[GNUPG:]" && $2 == "VALIDSIG" && $3 == pinned { valid=1 } END { exit !valid }'; then
+  printf '%s\n' 'Backup signature failed verification.' >&2
+  exit 1
+fi
+
 if ! "${compose[@]}" exec -T postgres createdb --maintenance-db=postgres -U "$POSTGRES_USER" \
   --no-password "$target" >/dev/null 2>&1; then
   printf '%s\n' 'Could not create the requested scratch database.' >&2
   exit 1
 fi
 created=true
-if ! gpg --batch --no-tty --homedir "$keyring" --decrypt -- "$archive" 2>/dev/null |
+if ! gpg --batch --no-tty --homedir "$keyring" --decrypt -- "$scratch/archive.gpg" 2>/dev/null |
   "${compose[@]}" exec -T postgres pg_restore --exit-on-error --single-transaction \
     --no-owner --no-privileges --no-password -U "$POSTGRES_USER" -d "$target" >/dev/null 2>&1; then
   printf '%s\n' 'Encrypted restore failed.' >&2

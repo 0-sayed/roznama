@@ -34,6 +34,7 @@ BACKUP_GPG_RECIPIENT="$(
   awk -F: '$1 == "fpr" && !found++ { print $10 }'
 )"
 export BACKUP_GPG_RECIPIENT
+export BACKUP_GPG_SIGNER="$BACKUP_GPG_RECIPIENT"
 gpg --batch --homedir "$scratch/private-key" --export "$BACKUP_GPG_RECIPIENT" |
   gpg --batch --homedir "$scratch/public-key" --import >>"$scratch/gpg.log" 2>&1
 
@@ -50,6 +51,7 @@ status="$ROZNAMA_STATUS_DIR/status.json"
 "${backup[@]}"
 archive="$(latest_archive)"
 cmp "$ROZNAMA_BACKUP_DIR/$archive" "$scratch/destination/$archive"
+cmp "$ROZNAMA_BACKUP_DIR/$archive.sig" "$scratch/destination/$archive.sig"
 jq -e '.outcome == "succeeded" and .lastSuccessAt != null' "$status" >/dev/null
 prior_success="$(jq -er .lastSuccessAt "$status")"
 
@@ -58,6 +60,8 @@ expired="roznama-$(date -d "$day - 14 days" +%F).dump.gpg"
 for name in "$recent" "$expired"; do
   cp "$ROZNAMA_BACKUP_DIR/$archive" "$ROZNAMA_BACKUP_DIR/$name"
   cp "$ROZNAMA_BACKUP_DIR/$archive" "$scratch/destination/$name"
+  cp "$ROZNAMA_BACKUP_DIR/$archive.sig" "$ROZNAMA_BACKUP_DIR/$name.sig"
+  cp "$ROZNAMA_BACKUP_DIR/$archive.sig" "$scratch/destination/$name.sig"
 done
 touch "$scratch/destination/unrelated.dump.gpg"
 failure=0
@@ -136,21 +140,32 @@ rm -- "$scratch/destination/$future"
 "${backup[@]}"
 [[ -f "$scratch/destination/$recent" && -f "$ROZNAMA_BACKUP_DIR/$recent" ]]
 [[ ! -e "$scratch/destination/$expired" && ! -e "$ROZNAMA_BACKUP_DIR/$expired" ]]
+[[ ! -e "$scratch/destination/$expired.sig" && ! -e "$ROZNAMA_BACKUP_DIR/$expired.sig" ]]
+[[ -s "$scratch/destination/$recent.sig" && -s "$ROZNAMA_BACKUP_DIR/$recent.sig" ]]
 [[ -f "$scratch/destination/unrelated.dump.gpg" ]]
 cmp "$ROZNAMA_BACKUP_DIR/$archive" "$scratch/destination/$archive"
 
 path="$ROZNAMA_BACKUP_DIR/$archive"
+if "${restore[@]}" --archive "$scratch/original.gpg" --database roznama_restore_unsigned; then
+  printf '%s\n' 'Unsigned ciphertext unexpectedly passed restore.' >&2
+  exit 1
+fi
 snapshot() {
   "${psql[@]}" -d "$1" -c \
     "select count(*) from pg_tables where schemaname in ('public', 'drizzle');
      select value from t006_recovery_probe;"
 }
 target=roznama_restore_fixture
+if BACKUP_GPG_SIGNER="$(printf '%040d' 0)" "${restore[@]}" --archive "$path" --database "$target"; then
+  printf '%s\n' 'A valid signature from the wrong signer passed restore.' >&2
+  exit 1
+fi
 "${restore[@]}" --archive "$path" --database "$target"
 [[ "$(snapshot "$target")" == "$(snapshot "$POSTGRES_DB")" ]]
 if "${restore[@]}" --archive "$path" --database "$target"; then exit 1; fi
 if "${restore[@]}" --archive "$path" --database "$POSTGRES_DB"; then exit 1; fi
 head -c 64 "$path" > "$scratch/damaged.gpg"
+cp "$path.sig" "$scratch/damaged.gpg.sig"
 if "${restore[@]}" --archive "$scratch/damaged.gpg" --database roznama_restore_damaged; then exit 1; fi
 [[ $("${psql[@]}" -d postgres -c "select count(*) from pg_database where datname = 'roznama_restore_damaged'") == 0 ]]
 [[ $(snapshot "$POSTGRES_DB" | tail -1) == 24601 ]]

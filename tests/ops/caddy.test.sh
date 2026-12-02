@@ -18,7 +18,7 @@ proxy_port=16443
 {
   printf '{\n admin off\n auto_https disable_redirects\n skip_install_trust\n}\n'
   sed -e "s/__ROZNAMA_DOMAIN__/https:\/\/127.0.0.1:$proxy_port/" \
-    -e "s/127.0.0.1:3200/127.0.0.1:$upstream_port/" \
+    -e "s/__ROZNAMA_BIND_PORT__/$upstream_port/" \
     -e '/^https:.* {$/a\  bind 127.0.0.1\n  tls internal' "$root/deploy/Caddyfile.roznama"
 } > "$scratch/Caddyfile"
 caddy validate --config "$scratch/Caddyfile" --adapter caddyfile > "$scratch/validate.log" 2>&1
