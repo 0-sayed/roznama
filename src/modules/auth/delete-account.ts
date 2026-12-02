@@ -1,12 +1,26 @@
 import { eq } from 'drizzle-orm';
-import { users, verification } from '../../server/db/schema';
-import { lockDeliveryWrites, type Transaction } from '../reminders/gate';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import type { Pool } from 'pg';
+import * as schema from '../../server/db/schema';
+import {
+  lockDeliveryWrites,
+  withDeliveryGate,
+  type Transaction,
+} from '../reminders/gate';
+
+export function deleteAccountWhenIdle(pool: Pool, userId: string) {
+  // Wait before opening the transaction so a slow send cannot outlast a DB query.
+  return withDeliveryGate(pool, (client) =>
+    drizzle(client, { schema }).transaction((tx) => deleteAccount(tx, userId)),
+  );
+}
 
 export async function deleteAccount(
   tx: Transaction,
   userId: string,
 ): Promise<boolean> {
   await lockDeliveryWrites(tx);
+  const { users, verification } = schema;
   const [owner] = await tx
     .select({ email: users.email })
     .from(users)

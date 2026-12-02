@@ -1,5 +1,4 @@
 import { createECDH, randomBytes, randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 import { eq } from 'drizzle-orm';
 import { getCookies } from 'better-auth/cookies';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -23,7 +22,7 @@ import { dispatchDue } from '../../src/modules/reminders/dispatch';
 import { withDeliveryGate } from '../../src/modules/reminders/gate';
 import { registerPush } from '../../src/modules/reminders/subscriptions';
 import { sourceClientDb } from '../../src/modules/sources/repository';
-import { getPool } from '../../src/server/db/client';
+import { closeDb, getPool } from '../../src/server/db/client';
 import {
   accounts,
   calendarFeeds,
@@ -366,7 +365,9 @@ it('drops_claims_before_send_and_waits_for_inflight_send', async () => {
   expect(send).not.toHaveBeenCalled();
 
   const during = randomUUID();
-  await calendarUser(during, during + '@example.test');
+  const duringEmail = during + '@example.test';
+  await calendarUser(during, duringEmail);
+  const cookie = await authFixture().signIn(duringEmail);
   let finish!: (result: ProviderResult) => void;
   send.mockImplementation(
     () =>
@@ -378,20 +379,25 @@ it('drops_claims_before_send_and_waits_for_inflight_send', async () => {
   await vi.waitFor(() => {
     expect(send).toHaveBeenCalledTimes(1);
   });
-  let deleted = false;
-  const deletion = db
-    .transaction((tx) => deleteAccount(tx, during))
-    .then((result) => {
-      deleted = result;
-      return result;
-    });
+  const deletionDb = new URL(testDatabaseUrl);
+  deletionDb.searchParams.set('application_name', 't005-delete-gate-test');
+  vi.stubEnv('DATABASE_URL', deletionDb.href);
+  cleanups.push(() => closeDb(deletionDb.href));
+  const deletion = deleteRequest(cookie, { confirmed: true });
   try {
-    await delay(75);
-    expect(deleted).toBe(false);
+    await vi.waitFor(async () => {
+      const waiting = await pool.query(
+        `select pid from pg_stat_activity
+          where application_name = $1
+            and starts_with(query, 'select pg_try_advisory_lock(')`,
+        ['t005-delete-gate-test'],
+      );
+      expect(waiting.rows).toHaveLength(1);
+    });
   } finally {
     finish({ state: 'accepted', code: 'fixture' });
   }
-  expect(await deletion).toBe(true);
+  expect((await deletion).status).toBe(200);
   await sending;
   await dispatchDue(options);
   expect(send).toHaveBeenCalledTimes(1);
@@ -401,6 +407,28 @@ it('drops_claims_before_send_and_waits_for_inflight_send', async () => {
       .from(deliveryAttempts)
       .where(eq(deliveryAttempts.userId, during)),
   ).toHaveLength(0);
+});
+
+it('discards_the_gate_connection_when_transaction_cleanup_fails', async () => {
+  const pool = getPool(testDatabaseUrl);
+  let failedPid: number | undefined;
+  await expect(
+    withDeliveryGate(pool, async (client) => {
+      await client.query('begin');
+      failedPid = requiredFixture(
+        (await client.query<{ pid: number }>('select pg_backend_pid() as pid'))
+          .rows[0],
+      ).pid;
+      throw new Error('fixture rollback failed');
+    }),
+  ).rejects.toThrow('fixture rollback failed');
+  await vi.waitFor(async () => {
+    const session = await pool.query(
+      'select pid from pg_stat_activity where pid = $1',
+      [requiredFixture(failedPid)],
+    );
+    expect(session.rows).toHaveLength(0);
+  });
 });
 
 it('rolls_back_or_rejects_without_touching_other_accounts', async () => {

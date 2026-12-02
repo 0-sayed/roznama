@@ -1,7 +1,7 @@
 import { getCookies } from 'better-auth/cookies';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { deleteAccount } from '../../../../modules/auth/delete-account';
+import { deleteAccountWhenIdle } from '../../../../modules/auth/delete-account';
 import { requireSession } from '../../../../modules/auth/guards';
 import { assertSameOrigin } from '../../../../modules/auth/origin';
 import { getRoznamaAuth } from '../../../../modules/auth/server';
@@ -9,7 +9,7 @@ import {
   notificationBody,
   notificationResponse,
 } from '../../../../modules/reminders/http';
-import { getDb } from '../../../../server/db/client';
+import { getPool } from '../../../../server/db/client';
 import { readShellEnv } from '../../../../server/env/schema';
 
 export const runtime = 'nodejs';
@@ -45,8 +45,9 @@ export async function POST(request: Request) {
       });
     }
 
-    const deleted = await getDb(databaseUrl).transaction((tx) =>
-      deleteAccount(tx, session.user.id),
+    const deleted = await deleteAccountWhenIdle(
+      getPool(databaseUrl),
+      session.user.id,
     );
     return deleted
       ? response
