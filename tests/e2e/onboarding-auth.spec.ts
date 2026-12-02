@@ -159,7 +159,10 @@ test('Google callback saves a draft and OTP on a fresh browser loads it', async 
     expect(await second.cookies()).toHaveLength(0);
     const secondPage = await second.newPage();
     await secondPage.goto('/');
-    await secondPage.getByRole('link', { name: 'تسجيل الدخول' }).click();
+    await secondPage
+      .getByRole('banner')
+      .getByRole('link', { name: 'تسجيل الدخول' })
+      .click();
     await issue(secondPage, address);
     await submitCode(secondPage, origin, address);
     await expect(

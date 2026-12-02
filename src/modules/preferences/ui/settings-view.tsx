@@ -240,7 +240,11 @@ export function SettingsView({
           <div className="settings-row" key={name}>
             <div className="settings-row-label">
               <span>{name}</span>
-              <Link href={href} prefetch={false}>
+              <Link
+                href={href}
+                prefetch={false}
+                aria-label={`${copy.edit} ${name}`}
+              >
                 {copy.edit}
               </Link>
             </div>
@@ -253,6 +257,7 @@ export function SettingsView({
           <div className="settings-row-label">
             <span>{copy.labels.channel}</span>
             <button
+              aria-label={`${copy.edit} ${copy.labels.channel}`}
               onClick={() => {
                 setSheetFeedback('');
                 setSheet('channel');
@@ -268,6 +273,25 @@ export function SettingsView({
           <div dir="ltr" className="settings-account">
             {email}
           </div>
+          <form
+            action="/api/auth/sign-out"
+            method="post"
+            onSubmit={({ currentTarget }) => {
+              const field = currentTarget.elements.namedItem('installationId');
+              if (!(field instanceof HTMLInputElement)) return;
+              try {
+                field.value =
+                  localStorage.getItem(installationStorageKey) ?? '';
+              } catch {
+                field.value = '';
+              }
+            }}
+          >
+            <input type="hidden" name="installationId" />
+            <button type="submit" className="onboarding-secondary">
+              {copy.signOut}
+            </button>
+          </form>
         </div>
       </div>
       <p className="onboarding-note">{copy.immediateNote}</p>

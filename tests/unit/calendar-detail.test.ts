@@ -102,7 +102,11 @@ test('keeps D19 evidence and portal date separate from the unknown legal date', 
     expect.arrayContaining([
       { label: 'النفاذ', values: ['غير محدد في النص'] },
       { label: 'أساس التاريخ', values: ['«' + clause + '»'] },
-      { label: 'تاريخ البوابة', values: ['09-12-2026 00:00'] },
+      {
+        label: 'تاريخ البوابة',
+        values: ['09-12-2026 00:00'],
+        direction: 'ltr',
+      },
     ]),
   );
   expect(view.rows.some(({ label }) => label === 'التذكيرات')).toBe(false);

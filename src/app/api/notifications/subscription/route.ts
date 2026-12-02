@@ -1,3 +1,4 @@
+import { pushInstallationCookie } from '@/modules/reminders/installation-cookie';
 import { writeReminderChannel } from '@/modules/preferences/writes';
 import { lockDeliveryWrites } from '@/modules/reminders/gate';
 import {
@@ -41,7 +42,12 @@ export async function POST(request: Request) {
       await writeReminderChannel(tx, session.user.id, 'push', now);
       return installation.id;
     });
-    return notificationResponse({ id });
+    const response = notificationResponse({ id });
+    response.headers.append(
+      'Set-Cookie',
+      pushInstallationCookie(appOrigin, id),
+    );
+    return response;
   } catch (error) {
     if (error instanceof PushInstallationLimit)
       return notificationResponse({ code: 'installation_limit' }, 409);

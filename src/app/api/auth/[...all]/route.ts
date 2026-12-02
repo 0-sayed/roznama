@@ -6,4 +6,9 @@ export function GET(request: Request) {
   return getOnboardingHttp().authCallback(request);
 }
 
-export const POST = GET;
+export function POST(request: Request) {
+  if (new URL(request.url).pathname === '/api/auth/sign-out') {
+    return getOnboardingHttp().authSignOut(request);
+  }
+  return GET(request);
+}

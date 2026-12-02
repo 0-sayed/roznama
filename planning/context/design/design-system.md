@@ -14,6 +14,8 @@ Source: `inputs/prototype.html`, app stylesheet and view functions. Design value
 | `--line` | `#D5E2DA` | `#26392F` |
 | `--accent` | `#17734B` | `#4CB383` |
 | `--on-accent` | `#F2F7F4` | `#06140F` |
+| `--danger` | `#9F2F2A` | `#F59589` |
+| `--on-danger` | `#FFF5F4` | `#290A07` |
 | `--deep` | `#0F4D3F` | `#1E5C47` |
 | `--on-deep` | `#F2F7F4` | `#EAF3EE` |
 | `--chip` | `#DCEDE3` | `#1B3A2D` |
@@ -21,6 +23,8 @@ Source: `inputs/prototype.html`, app stylesheet and view functions. Design value
 | `--bezel` | `#14302A` | `#2B3D36` |
 | `--shade` | `rgba(20, 48, 42, 0.16)` | `rgba(0,0,0,.5)` |
 | `--scrim` | `rgba(12, 30, 25, 0.42)` | `rgba(0,0,0,.6)` |
+
+Use `--danger` and `--on-danger` for the final deletion confirmation button.
 
 Dark colors follow system preference unless the `data-theme` selector specifies a theme. The prototype provides no theme toggle. The bezel and simulated device chrome belong to the walkthrough.
 

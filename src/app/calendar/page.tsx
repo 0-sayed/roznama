@@ -36,6 +36,8 @@ import { readSourceHealth } from '@/modules/sources/runner';
 import { getDb } from '@/server/db/client';
 import { readShellEnv } from '@/server/env/schema';
 
+export const metadata = { title: calendarCopy.calendar.title };
+
 export default async function CalendarPage({
   searchParams,
 }: {

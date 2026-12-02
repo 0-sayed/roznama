@@ -17,7 +17,7 @@ export function eventDetail(
   const relatedDay = (value: Day) => calendarDates(value, today).gregorian;
   const fullDay = (value: Day) => calendarDates(value, today).fullGregorian;
   const sourceName = copy.sources[source === 'uqn' ? 'uq' : 'is'];
-  const rows: { label: string; values: string[] }[] = [
+  const rows: { label: string; values: string[]; direction?: 'ltr' }[] = [
     { label: copy.labels.type, values: [eventLabel(type)] },
     { label: copy.labels.source, values: [sourceName] },
     {
@@ -54,7 +54,11 @@ export function eventDetail(
       effect.reason === 'disagreement' &&
       effect.portalDateRaw
     ) {
-      rows.push({ label: 'تاريخ البوابة', values: [effect.portalDateRaw] });
+      rows.push({
+        label: 'تاريخ البوابة',
+        values: [effect.portalDateRaw],
+        direction: 'ltr',
+      });
     }
   } else {
     rows.push({

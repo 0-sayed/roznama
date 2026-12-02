@@ -16,6 +16,7 @@ export default defineConfig({
   use: {
     baseURL,
     headless: true,
+    colorScheme: process.env.T007_COLOR_SCHEME === 'dark' ? 'dark' : 'light',
     trace: 'retain-on-failure',
     extraHTTPHeaders: { 'x-roznama-client-ip': fixtureIp },
   },

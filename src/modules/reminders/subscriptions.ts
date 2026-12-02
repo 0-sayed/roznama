@@ -69,3 +69,16 @@ export async function retirePush(
       ),
     );
 }
+
+export async function retireOwnedPush(
+  tx: Transaction,
+  userId: string,
+  id: string,
+) {
+  await tx
+    .update(pushSubscriptions)
+    .set({ active: false })
+    .where(
+      and(eq(pushSubscriptions.userId, userId), eq(pushSubscriptions.id, id)),
+    );
+}

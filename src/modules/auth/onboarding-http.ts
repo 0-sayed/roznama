@@ -1,3 +1,10 @@
+import { lockDeliveryWrites } from '../reminders/gate';
+import {
+  pushInstallationCookie,
+  signOutInstallationId,
+} from '../reminders/installation-cookie';
+import { retireOwnedPush } from '../reminders/subscriptions';
+import { requireSession } from './guards';
 import { optionalPushEnv } from '../reminders/push-env';
 import { z } from 'zod';
 import { getDb } from '../../server/db/client';
@@ -205,6 +212,40 @@ export function createOnboardingHttp({
         if (action === 'request-code' && codeRequest.safeParse(input).success)
           return json(accepted, 202);
         return json(authFailed, 400);
+      }
+    },
+
+    async authSignOut(request: Request) {
+      if (!assertSameOrigin(request, origin)) return json(authFailed, 403);
+      if (!auth) return json(authFailed, 503);
+      try {
+        const installation = await signOutInstallationId(request, origin);
+        if (installation) {
+          const session = await requireSession(request.headers, auth);
+          if (session) {
+            await db.transaction(async (tx) => {
+              await lockDeliveryWrites(tx);
+              await retireOwnedPush(tx, session.user.id, installation);
+            });
+          }
+        }
+        const response = await auth.api.signOut({
+          headers: request.headers,
+          asResponse: true,
+        });
+        if (!response.ok)
+          return json(authFailed, response.status, response.headers);
+        const headers = new Headers({
+          'Cache-Control': 'no-store',
+          Location: '/',
+        });
+        for (const cookie of response.headers.getSetCookie()) {
+          headers.append('Set-Cookie', cookie);
+        }
+        headers.append('Set-Cookie', pushInstallationCookie(origin, ''));
+        return new Response(null, { status: 303, headers });
+      } catch {
+        return json(authFailed, 503);
       }
     },
 

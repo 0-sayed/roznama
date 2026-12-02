@@ -1,5 +1,6 @@
 export const settingsCopy = {
   title: 'إعدادات روزنامتك',
+  signOut: 'تسجيل الخروج',
   classification: { uq: 'أم القرى · نوع الإصدار', is: 'استطلاع · القطاع' },
   labels: {
     events: 'الأحداث',

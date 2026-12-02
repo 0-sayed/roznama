@@ -90,11 +90,29 @@ test('admin renders healthy, incident and unavailable views', async ({
       await expect(
         page.getByRole('heading', { name: 'إدارة روزنامة' }),
       ).toBeVisible();
+      await expect(page).toHaveTitle(
+        'إدارة روزنامة | روزنامة الأنظمة السعودية',
+      );
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
+      for (const name of ['أم القرى', 'استطلاع']) {
+        const source = page.getByRole('region', { name, exact: true });
+        await expect(source.locator('dt').first()).toHaveText('البيانات');
+        await expect(source.locator('dt').nth(1)).toHaveText('آخر جلب ناجح');
+        await expect(source.locator('dd').first()).toHaveCSS(
+          'font-weight',
+          '600',
+        );
+        await expect(
+          source.getByRole('button', { name: 'جلب عادي' }),
+        ).toBeVisible();
+        await expect(
+          source.getByRole('button', { name: 'جلب صامت' }),
+        ).toBeVisible();
+      }
       const button = page.getByRole('button', { name: 'جلب عادي' }).first();
       await button.focus();
       await expect(button).toBeFocused();

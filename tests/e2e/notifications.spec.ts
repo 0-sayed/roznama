@@ -56,6 +56,16 @@ test('iPhone WebKit prompts after an installed tap and saves the installation', 
     await push.focus();
     await push.press('Enter');
     await expect(page.getByText(notificationCopy.enabled)).toBeVisible();
+    expect(await page.context().cookies(origin)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: origin.startsWith('https:')
+            ? '__Host-roznama-push-installation'
+            : 'roznama-push-installation',
+          httpOnly: true,
+        }),
+      ]),
+    );
     expect(await pushCalls(page)).toBe(1);
     expect((await calendarPreferences(email))?.channel).toBe('push');
     await expect.soft(push).toHaveCount(0);
@@ -239,5 +249,44 @@ test('RTL setup and same-target foreground notification evidence', async ({
   } finally {
     await removeCalendarUser(email);
     await fixture.cleanup();
+  }
+});
+
+test('setup reading order', async ({ page, baseURL }) => {
+  const origin = requiredFixture(baseURL);
+  const email = randomUUID() + '@example.test';
+  await blockExternalBrowserRequests(page.context(), origin);
+  try {
+    await signInForCalendar(page, { baseURL: origin, email });
+    const setup = page.getByRole('region', { name: setupCopy.sectionLabel });
+    const heading = page.getByRole('heading', { name: 'اختيارات روزنامتك' });
+    await expect(setup.getByText(setupCopy.lead)).toBeVisible();
+    await expect(setup.getByText(setupCopy.installTip)).toBeVisible();
+    await expect(
+      setup.getByRole('link', { name: setupCopy.open }),
+    ).toBeVisible();
+    await expect(
+      setup.getByRole('button', { name: setupCopy.email }),
+    ).toBeVisible();
+    const beforeRecap = await setup.evaluate((region) => {
+      const recap = [...document.querySelectorAll('h2')].find(
+        (item) => item.textContent === 'اختيارات روزنامتك',
+      );
+      return (
+        !!recap &&
+        !!(
+          region.compareDocumentPosition(recap) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        )
+      );
+    });
+    expect(beforeRecap).toBe(true);
+    await expect(
+      page
+        .getByRole('region', { name: 'اختيارات روزنامتك' })
+        .getByRole('heading'),
+    ).toHaveText((await heading.textContent()) ?? '');
+  } finally {
+    await removeCalendarUser(email);
   }
 });

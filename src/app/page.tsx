@@ -1,27 +1,36 @@
-import Link from 'next/link';
-import { onboardingCopy as copy } from '@/modules/preferences/onboarding-copy';
-import { HomeHint } from '@/modules/preferences/ui/home-hint';
-import { OnboardingShell } from '@/modules/preferences/ui/onboarding-shell';
+import type { Metadata } from 'next';
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { requireSession } from '@/modules/auth/guards';
+import { LandingView } from '@/modules/landing/landing-view';
+import { landingCopy } from '@/modules/landing/copy';
+import { readShellEnv } from '@/server/env/schema';
 
-export default function HomePage() {
-  return (
-    <OnboardingShell
-      title={copy.home.title}
-      home
-      actions={
-        <>
-          <Link className="onboarding-button" href="/build" prefetch={false}>
-            {copy.home.start}
-          </Link>
-          <p className="onboarding-small">{copy.home.footer}</p>
-          <Link className="onboarding-link" href="/sign-in" prefetch={false}>
-            تسجيل الدخول
-          </Link>
-        </>
-      }
-    >
-      <p className="onboarding-lead">{copy.home.lead}</p>
-      <HomeHint />
-    </OnboardingShell>
-  );
+export const dynamic = 'force-dynamic';
+
+export function generateMetadata(): Metadata {
+  const { title, description, imageAlt } = landingCopy.metadata;
+  const { appOrigin } = readShellEnv(process.env);
+  const image = {
+    url: new URL('/icons/roznama-512.png', appOrigin),
+    alt: imageAlt,
+  };
+  return {
+    title: { absolute: title },
+    description,
+    openGraph: {
+      title,
+      description,
+      type: 'website',
+      locale: 'ar_SA',
+      images: [image],
+    },
+    twitter: { card: 'summary', title, description, images: [image] },
+  };
+}
+
+export default async function HomePage() {
+  if (await requireSession(await headers())) redirect('/calendar');
+
+  return <LandingView />;
 }

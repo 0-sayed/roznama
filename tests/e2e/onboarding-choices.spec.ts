@@ -50,7 +50,7 @@ test('builds anonymous choices and opens every approved help sheet', async ({
   await expect(page.getByText(copy.home.lead)).toBeVisible();
   await expect(page.getByText(copy.home.installTip)).toBeVisible();
   await expect(
-    page.getByRole('link', { name: 'تسجيل الدخول' }),
+    page.getByRole('banner').getByRole('link', { name: 'تسجيل الدخول' }),
   ).toHaveAttribute('href', '/sign-in');
   expect(
     (await context.cookies()).some(({ name }) => name === 'roznama-draft'),
@@ -101,7 +101,24 @@ test('builds anonymous choices and opens every approved help sheet', async ({
               )
             : copy.builder.categoryHelpAria.replace('{category}', key);
     const trigger = page.getByRole('button', { name: label, exact: true });
-    await trigger.click();
+    const minimum = test.info().project.name === 'iphone-webkit' ? 44 : 24;
+    const geometry = await trigger.evaluate((element) => {
+      const help = element.getBoundingClientRect();
+      const option = element
+        .closest('.onboarding-option-row')
+        ?.querySelector('button[aria-pressed]')
+        ?.getBoundingClientRect();
+      return {
+        width: help.width,
+        height: help.height,
+        overlap:
+          !!option && help.left < option.right && help.right > option.left,
+      };
+    });
+    expect(geometry.width).toBeGreaterThanOrEqual(minimum);
+    expect(geometry.height).toBeGreaterThanOrEqual(minimum);
+    expect(geometry.overlap).toBe(false);
+    await trigger.press('Enter');
     const dialog = page.getByRole('dialog', { name: help.title });
     await expect(dialog.getByText(help.body, { exact: true })).toBeVisible();
     const dismiss = dialog.getByRole('button', { name: copy.terms.dismiss });
