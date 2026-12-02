@@ -63,7 +63,12 @@ afterEach(async () => {
   vi.mocked(getRoznamaAuth).mockReset();
 });
 
-async function calendarUser(id: string, email: string) {
+async function calendarUser(
+  id: string,
+  email: string,
+  at = now,
+  sector?: number,
+) {
   await db
     .insert(users)
     .values({ id, email, name: 'Fixture', emailVerified: true });
@@ -74,13 +79,16 @@ async function calendarUser(id: string, email: string) {
       id,
       {
         ...defaultChoices(),
-        consultation: { mode: 'all', ids: [] },
+        consultation:
+          sector === undefined
+            ? { mode: 'all', ids: [] }
+            : { mode: 'selected', ids: [sector] },
         events: ['close'],
         close: [3],
       },
-      now,
+      at,
     );
-    await writeReminderChannel(tx, id, 'email', now);
+    await writeReminderChannel(tx, id, 'email', at);
   });
 }
 
@@ -332,59 +340,61 @@ it('deletes_personal_rows_and_revokes_every_session', async () => {
 });
 
 it('drops_claims_before_send_and_waits_for_inflight_send', async () => {
+  // The dispatcher claims globally. Use a clock earlier than other fixtures.
+  const raceTime = new Date('2000-01-01T06:00:00Z');
   const fixture = await seedCalendar(db, {
-    today: '2026-12-01',
-    now,
+    today: '2000-01-01',
+    now: raceTime,
     scenario: 'populated',
   });
   cleanups.push(() => fixture.cleanup());
   const pool = getPool(testDatabaseUrl);
   const before = randomUUID();
-  await calendarUser(before, before + '@example.test');
-  const send = vi.fn((): Promise<ProviderResult> =>
+  await calendarUser(before, before + '@example.test', raceTime, 2);
+  const send = vi.fn<(recipient: string) => Promise<ProviderResult>>(() =>
     Promise.resolve({ state: 'accepted', code: 'fixture' }),
   );
-  const options = { pool, origin, clock: () => now, email: send };
+  const options = { pool, origin, clock: () => raceTime, email: send };
   let queued: ReturnType<typeof dispatchDue> | undefined;
-  await withDeliveryGate(pool, async (client) => {
-    queued = dispatchDue(options);
-    await vi.waitFor(async () => {
-      const rows = await db
-        .select()
-        .from(reminderDeliveries)
-        .where(eq(reminderDeliveries.userId, before));
-      expect(rows.some(({ state }) => state === 'claimed')).toBe(true);
+  try {
+    await withDeliveryGate(pool, async (client) => {
+      queued = dispatchDue(options);
+      await vi.waitFor(async () => {
+        const rows = await db
+          .select()
+          .from(reminderDeliveries)
+          .where(eq(reminderDeliveries.userId, before));
+        expect(rows.some(({ state }) => state === 'claimed')).toBe(true);
+      });
+      expect(
+        await sourceClientDb(client).transaction((tx) =>
+          deleteAccount(tx, before),
+        ),
+      ).toBe(true);
     });
-    expect(
-      await sourceClientDb(client).transaction((tx) =>
-        deleteAccount(tx, before),
-      ),
-    ).toBe(true);
-  });
-  await queued;
+  } finally {
+    await queued;
+  }
   expect(send).not.toHaveBeenCalled();
 
   const during = randomUUID();
   const duringEmail = during + '@example.test';
-  await calendarUser(during, duringEmail);
+  await calendarUser(during, duringEmail, raceTime, 2);
   const cookie = await authFixture().signIn(duringEmail);
-  let finish!: (result: ProviderResult) => void;
-  send.mockImplementation(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve;
-      }),
-  );
-  const sending = dispatchDue(options);
-  await vi.waitFor(() => {
-    expect(send).toHaveBeenCalledTimes(1);
-  });
   const deletionDb = new URL(testDatabaseUrl);
   deletionDb.searchParams.set('application_name', 't005-delete-gate-test');
   vi.stubEnv('DATABASE_URL', deletionDb.href);
   cleanups.push(() => closeDb(deletionDb.href));
-  const deletion = deleteRequest(cookie, { confirmed: true });
+  const finish = Promise.withResolvers<ProviderResult>();
+  send.mockReturnValue(finish.promise);
+  const sending = dispatchDue(options);
+  let deletion: Promise<Response> | undefined;
+  let deleted: Response | undefined;
   try {
+    await vi.waitFor(() => {
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+    deletion = deleteRequest(cookie, { confirmed: true });
     await vi.waitFor(async () => {
       const waiting = await pool.query(
         `select pid from pg_stat_activity
@@ -395,12 +405,13 @@ it('drops_claims_before_send_and_waits_for_inflight_send', async () => {
       expect(waiting.rows).toHaveLength(1);
     });
   } finally {
-    finish({ state: 'accepted', code: 'fixture' });
+    finish.resolve({ state: 'accepted', code: 'fixture' });
+    [deleted] = await Promise.all([deletion, sending]);
   }
-  expect((await deletion).status).toBe(200);
-  await sending;
+  expect(deleted?.status).toBe(200);
   await dispatchDue(options);
   expect(send).toHaveBeenCalledTimes(1);
+  expect(send.mock.calls[0]?.[0]).toBe(duringEmail);
   expect(
     await db
       .select()
