@@ -15,3 +15,4 @@ Basis · [Bootstrap Step 1](../bootstrap.md#step-1--planning-folder-ready) and [
 | [x] | 50 | `T004` - Reminders and delivery | L | `feat/t004-reminders-delivery` | T003 | `roadmap/tasks/T004-reminders-delivery.md`, `context/technical/architecture.md`, `context/decisions.md` |
 | [x] | 60 | `T005` - Settings and account lifecycle | L | `feat/t005-settings-account-lifecycle` | T004 | `roadmap/tasks/T005-settings-account-lifecycle.md`, `context/technical/security.md`, `context/design/inventory.json` |
 | [x] | 70 | `T006` - Admin and pilot operations | L | `feat/t006-admin-pilot-operations` | T005 | `roadmap/tasks/T006-admin-pilot-operations.md`, `context/technical/infrastructure.md`, `context/decisions.md` |
+| [x] | 80 | `T007` - Landing page and design polish | L | `feat/t007-landing-polish` | T006 | `roadmap/tasks/T007-landing-polish.md`, `context/design/copy-deck.json`, `context/design/design-system.md` |
