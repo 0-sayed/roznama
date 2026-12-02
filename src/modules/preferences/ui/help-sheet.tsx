@@ -26,7 +26,9 @@ export function HelpSheet({
     <DialogTrigger>
       <Button
         aria-label={label}
-        className={compact ? 'onboarding-help' : 'onboarding-link'}
+        className={
+          compact ? 'onboarding-help' : 'onboarding-link onboarding-help-link'
+        }
       >
         {compact ? copy.builder.helpMark : label}
       </Button>

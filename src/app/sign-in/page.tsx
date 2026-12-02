@@ -1,7 +1,10 @@
+import { onboardingCopy } from '@/modules/preferences/onboarding-copy';
 import { cookies } from 'next/headers';
 import { onboardingDraftCookieName } from '@/modules/auth/onboarding-http';
 import { SignInForm } from '@/modules/auth/ui/sign-in-form';
 import { optionalAuthProvider, readShellEnv } from '@/server/env/schema';
+
+export const metadata = { title: onboardingCopy.signin.title };
 
 export default async function SignInPage({
   searchParams,

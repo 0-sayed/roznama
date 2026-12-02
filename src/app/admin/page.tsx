@@ -71,11 +71,16 @@ function formatTime(value: Date | string | null) {
   );
 }
 
-function Details({ rows }: { rows: [string, ReactNode][] }) {
+function Details({ rows }: { rows: [string, ReactNode, boolean?][] }) {
   return (
     <dl className={styles.details}>
-      {rows.map(([label, value]) => (
-        <div className="contents" key={label}>
+      {rows.map(([label, value, emphasized]) => (
+        <div
+          className={
+            emphasized ? `contents ${styles.keyDetail ?? ''}` : 'contents'
+          }
+          key={label}
+        >
           <dt>{label}</dt>
           <dd>{value}</dd>
         </div>
@@ -83,6 +88,9 @@ function Details({ rows }: { rows: [string, ReactNode][] }) {
     </dl>
   );
 }
+
+const title = 'إدارة روزنامة';
+export const metadata = { title: title };
 
 export default async function AdminPage() {
   if (!(await requireAdmin(await headers()))) notFound();
@@ -98,7 +106,7 @@ export default async function AdminPage() {
   return (
     <main className={styles.page}>
       <Link href="/calendar">التقويم</Link>
-      <h1>إدارة روزنامة</h1>
+      <h1>{title}</h1>
       {result.state === 'failed' && (
         <p role="alert">تعذّرت قراءة تشخيصات التشغيل.</p>
       )}
@@ -117,8 +125,6 @@ export default async function AdminPage() {
               {health ? (
                 <Details
                   rows={[
-                    ['آخر محاولة', formatTime(health.lastAttemptAt)],
-                    ['آخر جلب ناجح', formatTime(health.lastSuccessAt)],
                     [
                       'البيانات',
                       !health.lastSuccessAt
@@ -126,7 +132,10 @@ export default async function AdminPage() {
                         : health.stale
                           ? 'قديمة'
                           : 'محدثة',
+                      true,
                     ],
+                    ['آخر جلب ناجح', formatTime(health.lastSuccessAt), true],
+                    ['آخر محاولة', formatTime(health.lastAttemptAt)],
                     [
                       'نتيجة المحاولة',
                       health.outcome ? states[health.outcome] : unavailable,

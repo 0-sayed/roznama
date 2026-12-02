@@ -3,6 +3,7 @@ import { SettingsView } from '@/modules/preferences/ui/settings-view';
 import { optionalPushEnv } from '@/modules/reminders/push-env';
 import { optionalAuthProvider } from '@/server/env/schema';
 import { logger, safeFailure } from '@/server/logging';
+import { settingsCopy } from '../../modules/preferences/ui/settings-copy';
 
 function settingsPushKey() {
   try {
@@ -15,6 +16,8 @@ function settingsPushKey() {
     return undefined;
   }
 }
+
+export const metadata = { title: settingsCopy.title };
 
 export default async function SettingsPage({
   searchParams,

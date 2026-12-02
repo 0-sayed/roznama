@@ -47,7 +47,10 @@ function Readback({ choices }: { choices: Choices }) {
     ],
   ] as const;
   return (
-    <section aria-label={title}>
+    <section aria-labelledby="onboarding-recap-title">
+      <h2 id="onboarding-recap-title" className="onboarding-summary-title">
+        {title}
+      </h2>
       <dl className="onboarding-summary">
         {entries.map(([label, values]) => (
           <div key={label}>
@@ -115,7 +118,6 @@ export function CompleteOnboarding({ google }: { google: boolean }) {
         </div>
       ) : result ? (
         <>
-          <h2 className="onboarding-summary-title">{title}</h2>
           {result.savedDraft && (
             <p className="onboarding-note" role="status">
               {google ? copy.googleToast : copy.otpToast}

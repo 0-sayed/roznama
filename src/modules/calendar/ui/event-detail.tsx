@@ -26,12 +26,14 @@ export function EventDetail({ detail }: { detail: EventDetailView }) {
           </p>
         </div>
         <dl className="calendar-detail-rows">
-          {detail.rows.map(({ label, values }) => (
+          {detail.rows.map(({ label, values, direction }) => (
             <div key={label}>
               <dt>{label}</dt>
               <dd>
                 {values.map((value, index) => (
-                  <bdi key={index}>{value}</bdi>
+                  <bdi key={index} dir={direction}>
+                    {value}
+                  </bdi>
                 ))}
               </dd>
             </div>

@@ -53,6 +53,15 @@
   font-weight: 500;
 }
 
+.keyDetail > :is(dt, dd) {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.details time {
+  font-variant-numeric: tabular-nums;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

@@ -1,3 +1,4 @@
+import { calendarCopy } from '@/modules/calendar/copy';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/modules/auth/guards';
@@ -12,6 +13,8 @@ import { EventDetail } from '@/modules/calendar/ui/event-detail';
 import { riyadhDay } from '@/modules/sources/dates';
 import { getDb } from '@/server/db/client';
 import { readShellEnv } from '@/server/env/schema';
+
+export const metadata = { title: calendarCopy.detail.title };
 
 export default async function EventPage({
   params,

@@ -213,7 +213,7 @@ export function DeletionSheet({ dismiss }: { dismiss: () => void }) {
     >
       <p>{text.body}</p>
       <button
-        className="onboarding-button"
+        className="onboarding-button settings-delete-confirm"
         disabled={deleting}
         onClick={() => void confirm()}
       >

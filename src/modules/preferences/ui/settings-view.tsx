@@ -240,7 +240,11 @@ export function SettingsView({
           <div className="settings-row" key={name}>
             <div className="settings-row-label">
               <span>{name}</span>
-              <Link href={href} prefetch={false}>
+              <Link
+                href={href}
+                prefetch={false}
+                aria-label={`${copy.edit} ${name}`}
+              >
                 {copy.edit}
               </Link>
             </div>
@@ -253,6 +257,7 @@ export function SettingsView({
           <div className="settings-row-label">
             <span>{copy.labels.channel}</span>
             <button
+              aria-label={`${copy.edit} ${copy.labels.channel}`}
               onClick={() => {
                 setSheetFeedback('');
                 setSheet('channel');

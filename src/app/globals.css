@@ -4,6 +4,8 @@
   color-scheme: light dark;
   --page: #eef3f0;
   --surface: #fdfefc;
+  --danger: #9f2f2a;
+  --on-danger: #fff5f4;
   --surface-2: #eef4f0;
   --ink: #14302a;
   --muted: #55685f;
@@ -25,6 +27,8 @@
   :root {
     --page: #0a1411;
     --surface: #101c18;
+    --danger: #f59589;
+    --on-danger: #290a07;
     --surface-2: #162721;
     --ink: #e4eee9;
     --muted: #9db3a9;
@@ -174,6 +178,8 @@ button:disabled {
 }
 .onboarding-text-button {
   flex: none;
+  min-inline-size: 24px;
+  min-block-size: 24px;
   border-radius: 10px;
   padding-inline: 6px;
   font-size: 18px;
@@ -287,6 +293,18 @@ button:disabled {
   background: var(--surface-2);
   color: var(--chip-ink);
   font-weight: 600;
+}
+.onboarding-help-link {
+  min-inline-size: 24px;
+  min-block-size: 24px;
+}
+@media (pointer: coarse), (max-width: 30rem) {
+  .onboarding-text-button,
+  .onboarding-help,
+  .onboarding-help-link {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
 }
 .onboarding-chips {
   display: flex;
@@ -464,6 +482,9 @@ button:disabled {
   background: var(--muted);
 }
 .calendar-status-problem {
+  flex-basis: 100%;
+  padding-inline-start: 13px;
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -697,7 +718,7 @@ button:disabled {
 }
 .calendar-cell-hijri {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 .calendar-cell-gregorian,
 .calendar-cell-hijri {
@@ -717,6 +738,7 @@ button:disabled {
 .calendar-cell-dots {
   display: flex;
   min-block-size: 5px;
+  margin-block-start: 2px;
   gap: 2px;
   color: var(--accent);
 }
@@ -764,6 +786,9 @@ button:disabled {
 .calendar-detail-rows dt {
   color: var(--muted);
   font-size: 12.5px;
+}
+.calendar-detail-rows bdi[dir='ltr'] {
+  justify-self: start;
 }
 .calendar-detail-rows dd {
   display: grid;
@@ -929,6 +954,11 @@ button:disabled {
   max-inline-size: 100%;
   margin: auto auto 0;
   max-block-size: 90svh;
+}
+
+.settings-delete-confirm {
+  background: var(--danger);
+  color: var(--on-danger);
 }
 
 .settings-dialog::backdrop {
