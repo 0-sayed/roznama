@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
+import { deletionDestination } from '@/modules/landing/deletion-notice';
 import { installationStorageKey } from '../../reminders/ui/foreground-banner';
 import { clearDraftState } from './draft-state';
 import { settingsCopy as copy } from './settings-copy';
@@ -198,7 +199,7 @@ export function DeletionSheet({ dismiss }: { dismiss: () => void }) {
     try {
       clearDraftState();
     } finally {
-      window.location.replace('/');
+      window.location.replace(deletionDestination());
     }
   }
 

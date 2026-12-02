@@ -3,6 +3,7 @@ import {
   PHASE_PRODUCTION_BUILD,
 } from 'next/constants';
 import type { NextConfig } from 'next';
+import './scripts/pilot-robots.mjs';
 
 export default function configureNext(phase: string): NextConfig {
   return {
@@ -19,6 +20,16 @@ export default function configureNext(phase: string): NextConfig {
     serverExternalPackages: ['pino', 'pg'],
     async headers() {
       return [
+        {
+          source: '/:path*',
+          headers: [{ key: 'X-Robots-Tag', value: 'noindex' }],
+        },
+        {
+          source: '/',
+          headers: [
+            { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+          ],
+        },
         {
           source: '/sw.js',
           headers: [
