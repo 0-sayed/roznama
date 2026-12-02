@@ -31,6 +31,7 @@ const eventFields = {
   source: sourceItems.sourceId,
   title: sourceItems.title,
   officialUrl: sourceItems.officialUrl,
+  lastObservedAt: sourceItems.lastObservedAt,
   taxonomyId: sourceItems.taxonomyId,
   entity: sourceItems.entity,
   evidence: sourceItems.evidence,
