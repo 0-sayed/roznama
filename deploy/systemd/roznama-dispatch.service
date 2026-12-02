@@ -1,0 +1,11 @@
+[Unit]
+Description=Roznama reminder dispatch
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/roznama
+TimeoutStartSec=14min
+# The packaged job checks the release schema without running migrations.
+ExecStart=/usr/bin/docker compose --project-name roznama --env-file /opt/roznama/.env -f /opt/roznama/deploy/compose.yml run --rm -T --no-deps dispatch

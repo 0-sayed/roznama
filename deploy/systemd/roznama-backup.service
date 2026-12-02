@@ -1,0 +1,11 @@
+[Unit]
+Description=Roznama encrypted PostgreSQL backup
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/roznama
+TimeoutStartSec=2h
+EnvironmentFile=/opt/roznama/.env
+ExecStart=/usr/bin/bash /opt/roznama/deploy/backup.sh

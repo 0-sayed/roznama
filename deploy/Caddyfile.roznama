@@ -1,0 +1,35 @@
+__ROZNAMA_DOMAIN__ {
+	@feed path /cal /cal/* /api/settings/feed /api/settings/feed/*
+	log_skip @feed
+
+	log roznama {
+		level INFO
+		format filter {
+			wrap json
+			fields {
+				request>uri delete
+				request>headers delete
+				request>remote_ip delete
+				request>client_ip delete
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy no-referrer
+	}
+
+	reverse_proxy 127.0.0.1:3200 {
+		header_up X-Roznama-Client-IP {http.request.remote.host}
+	}
+
+	handle_errors {
+		log_skip @feed
+		respond "Service unavailable" {err.status_code}
+	}
+}
