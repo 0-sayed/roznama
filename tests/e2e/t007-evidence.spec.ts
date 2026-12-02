@@ -32,7 +32,7 @@ function redactFeedUrls(value: string) {
 }
 
 async function checkDisk() {
-  for (const disk of ['/', '/media/Extra_13GB']) {
+  for (const disk of ['/', root]) {
     const { bavail, bsize } = await statfs(disk);
     if (bavail * bsize < 1024 ** 3) {
       throw new Error('Evidence stopped because disk space is below 1 GiB');
@@ -195,6 +195,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       test.skip(!enabled, 'Set T007_EVIDENCE_DIR to the local evidence folder');
       test.setTimeout(240_000);
       if (!baseURL) throw new Error('Missing fixture origin');
+      await mkdir(root, { recursive: true });
       await checkDisk();
       await mkdir(root + '/screens', { recursive: true });
       await mkdir(root + '/detector', { recursive: true });
@@ -340,12 +341,26 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(errors).toEqual([]);
       } finally {
         try {
-          await fixture(baseURL, '/admin/state', { state: 'unavailable' });
-          await removeCalendarUser(admin);
-          await removeCalendarUser(email);
+          const results = await Promise.allSettled([
+            fixture(baseURL, '/admin/state', { state: 'unavailable' }),
+            removeCalendarUser(admin),
+            removeCalendarUser(email),
+          ]);
+          const failures = results.filter(
+            (result) => result.status === 'rejected',
+          );
+          if (failures.length) {
+            throw new AggregateError(
+              failures.map((failure) => failure.reason),
+              'T007 fixture cleanup failed',
+            );
+          }
         } finally {
-          await context.close();
-          if (!mobile) await auditBrowser.close();
+          try {
+            await context.close();
+          } finally {
+            if (!mobile) await auditBrowser.close();
+          }
         }
       }
     },
