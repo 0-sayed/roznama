@@ -96,14 +96,16 @@ function job(options: Partial<Parameters<typeof runSourceFetches>[0]> = {}) {
     databaseUrl: testDatabaseUrl,
     now: () => morning,
     mode: 'normal',
-    getForSource: getter,
+    getForSource: (source, signal) => getter(source, signal),
     log,
     ...options,
   });
 }
 
 it('claim-only never traverses an unclaimed source at a due slot', async () => {
-  const get = vi.fn(getter);
+  const get = vi.fn((source: SourceId, signal: AbortSignal) =>
+    getter(source, signal),
+  );
   const result = await job({ intent: 'claim-only', getForSource: get });
   expect(result.ok).toBe(true);
   expect(get).not.toHaveBeenCalled();
@@ -114,7 +116,9 @@ it.each(['normal', 'silent'] as const)(
   'claim-only consumes one %s request once and leaves the other source alone',
   async (mode) => {
     await db.insert(sourceFetchRequests).values({ sourceId: 'uqn', mode });
-    const get = vi.fn(getter);
+    const get = vi.fn((source: SourceId, signal: AbortSignal) =>
+      getter(source, signal),
+    );
     await Promise.all([
       job({ intent: 'claim-only', getForSource: get }),
       job({ intent: 'claim-only', getForSource: get }),
@@ -471,6 +475,10 @@ it.each([
     });
     await entered.promise;
     const rss = vi.fn();
+    // Advance the lock clock beyond the former wait budget while the
+    // manual traversal is still active, without slowing the suite by a minute.
+    const lockClock = vi.spyOn(performance, 'now');
+    lockClock.mockReturnValueOnce(0).mockReturnValue(61_000);
     const scheduled = job({
       intent: 'scheduled',
       getForSource(source, signal) {
@@ -485,6 +493,7 @@ it.each([
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
     } finally {
       release.resolve(undefined);
+      lockClock.mockRestore();
     }
     expect((await manual).ok).toBe(true);
     expect((await scheduled).sources.uqn).toBe(outcome);
@@ -539,4 +548,39 @@ it('recovers a claimed request after PostgreSQL ends the lock holder', async () 
   expect(await db.select().from(sourceFetchRequests)).toMatchObject([
     { state: 'succeeded' },
   ]);
+});
+
+it('persists pacing across two independent portal clients for the same source', async () => {
+  const started: number[] = [];
+  const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(() => {
+    started.push(Date.now());
+    return Promise.resolve(new Response(null, { status: 403 }));
+  });
+  for (const now of [morning, evening]) {
+    await db
+      .update(sources)
+      .set({ blockedUntil: null })
+      .where(eq(sources.id, 'uqn'));
+    const result = await job({
+      intent: 'scheduled',
+      now: () => now,
+      getForSource(source, signal, pacing) {
+        return source === 'uqn'
+          ? createPortalGet(source, {
+              userAgent: 'Roznama pacing fixture',
+              signal,
+              fetch,
+              pacing,
+            })
+          : getter(source, signal);
+      },
+    });
+    expect(result.sources.uqn).toBe('incomplete');
+  }
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect((started[1] ?? 0) - (started[0] ?? 0)).toBeGreaterThanOrEqual(1000);
+  const [source] = await db.select().from(sources).where(eq(sources.id, 'uqn'));
+  expect(source?.lastRequestAt?.getTime()).toBeGreaterThanOrEqual(
+    started[1] ?? 0,
+  );
 });

@@ -121,8 +121,8 @@ export async function runEntrypoint(
               : 'scheduled',
         now: () => new Date(),
         log: logger,
-        getForSource: (source, signal) =>
-          createPortalGet(source, { userAgent, signal, fetch }),
+        getForSource: (source, signal, pacing) =>
+          createPortalGet(source, { userAgent, signal, fetch, pacing }),
       });
       return result.ok;
     },

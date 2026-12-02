@@ -11,6 +11,11 @@ import type {
 
 export const portalRequestSpacingMs = 1000;
 
+export interface PortalRequestPacing {
+  wait(): Promise<void>;
+  record(): Promise<void>;
+}
+
 export const portalOrigins = {
   uqn: 'https://www.uqn.gov.sa',
   istitlaa: 'https://istitlaa.scbc.gov.sa',
@@ -181,9 +186,10 @@ export function createPortalGet(
     now?: () => number;
     sleep?: (ms: number) => Promise<void>;
     signal?: AbortSignal;
+    pacing?: PortalRequestPacing;
   },
 ): PortalGet {
-  const { userAgent, signal, fetch } = options;
+  const { userAgent, signal, fetch, pacing } = options;
   const clock = options.now ?? (() => performance.now());
   const pause = options.sleep ?? sleep;
   const limit = options.limit ?? (source === 'uqn' ? 32 : 30);
@@ -204,6 +210,7 @@ export function createPortalGet(
         if (attempts >= limit) throw new PortalFailure('request_limit');
         const delay = portalRequestSpacingMs - (clock() - lastStarted);
         if (delay > 0) await pause(delay);
+        await pacing?.wait();
         signal?.throwIfAborted();
         lastStarted = clock();
         attempts += 1;
@@ -214,7 +221,7 @@ export function createPortalGet(
             headers,
             redirect: 'error',
             signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-          });
+          }).finally(() => pacing?.record());
           const fresh = {
             etag: response.headers.get('etag') ?? undefined,
             lastModified: response.headers.get('last-modified') ?? undefined,

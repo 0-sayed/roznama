@@ -1,24 +1,22 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { closeDb, getPool } from '../server/db/client';
+import { Client } from 'pg';
 import { readShellEnv } from '../server/env/schema';
 import { logger, safeFailure } from '../server/logging';
 import { migrationsFolder } from './release-schema';
 
 async function migrateDatabase() {
   const { databaseUrl } = readShellEnv(process.env);
+  const client = new Client({
+    connectionString: databaseUrl,
+    connectionTimeoutMillis: 5000,
+  });
   try {
-    const client = await getPool(databaseUrl).connect();
-    try {
-      await client.query('select pg_advisory_lock(71001)');
-      await migrate(drizzle(client), { migrationsFolder });
-    } finally {
-      // A dedicated process owns this session. Closing it releases the lock
-      // after both successful and failed migration attempts.
-      client.release(true);
-    }
+    await client.connect();
+    await client.query('select pg_advisory_lock(71001)');
+    await migrate(drizzle(client), { migrationsFolder });
   } finally {
-    await closeDb(databaseUrl);
+    await client.end();
   }
 }
 

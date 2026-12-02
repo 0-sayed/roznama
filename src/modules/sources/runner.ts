@@ -6,7 +6,7 @@ import { getPool, getDb } from '../../server/db/client';
 import { withReminderFetchBatch } from '../reminders/batches';
 import { sources, sourceRuns } from '../../server/db/schema';
 import { addDays, riyadhDay } from './dates';
-import { portalRequestSpacingMs } from './http';
+import { portalRequestSpacingMs, type PortalRequestPacing } from './http';
 import { commitCompleteSnapshot, finishIncompleteRun } from './ingest';
 import { readIstitlaa } from './istitlaa';
 import {
@@ -14,6 +14,8 @@ import {
   hasSourceFetchRequests,
   readTrackedConsultations,
   readUqnHistory,
+  recordSourceRequest,
+  reserveSourceRequest,
   sourceClientDb,
   successfulSourceSlot,
   type StartedSourceRun,
@@ -24,7 +26,6 @@ import type { FetchIntent, PortalGet, RunMode, SourceId } from './types';
 const sourceIds = ['uqn', 'istitlaa'] as const;
 const lockKeys = { uqn: 1, istitlaa: 2 };
 const lockNamespace = 71002;
-const scheduledLockWaitMs = 60_000;
 const hour = 3_600_000;
 const grace = hour;
 const firstSlot = 'T07:30:00+03:00';
@@ -53,7 +54,11 @@ interface FetchOptions {
   mode: RunMode;
   intent?: FetchIntent;
   now: () => Date;
-  getForSource: (source: SourceId, signal: AbortSignal) => PortalGet;
+  getForSource: (
+    source: SourceId,
+    signal: AbortSignal,
+    pacing: PortalRequestPacing,
+  ) => PortalGet;
   log: Pick<Logger, 'info' | 'warn' | 'error'>;
 }
 
@@ -78,7 +83,20 @@ async function lockedFetch(
     );
     if (selection.status !== 'started') return selection.status;
     run = selection.run;
-    const transport = getForSource(source, signal);
+    const transport = getForSource(source, signal, {
+      async wait() {
+        const delay = await reserveSourceRequest(
+          client,
+          source,
+          portalRequestSpacingMs,
+        );
+        if (delay > 0) await sleep(delay, undefined, { signal });
+      },
+      async record() {
+        // Include responses and network errors close to a lock handoff.
+        if (!signal.aborted) await recordSourceRequest(client, source);
+      },
+    });
     const result =
       source === 'uqn'
         ? await readUqn(transport, {
@@ -167,10 +185,6 @@ async function runSource(
     client = await getPool(options.databaseUrl).connect();
     client.on('error', abort);
     client.on('end', abort);
-    const deadline =
-      performance.now() +
-      (options.intent === 'scheduled' ? scheduledLockWaitMs : 0);
-    let waited = false;
     for (;;) {
       const response = await client.query<{ locked: boolean }>(
         'select pg_try_advisory_lock($1, $2) as locked',
@@ -185,15 +199,9 @@ async function runSource(
           .where(successfulSourceSlot(source, slot));
         if (covered) return 'completed';
       }
-      const remaining = deadline - performance.now();
-      if (remaining <= 0) return 'locked';
-      await sleep(Math.min(portalRequestSpacingMs, remaining), undefined, {
-        signal: controller.signal,
-      });
-      waited = true;
-    }
-    if (waited) {
-      // The previous holder has a separate HTTP client with its own rate limit.
+      if (options.intent !== 'scheduled') return 'locked';
+      // Keep this slot until the lock holder either covers it or exits.
+      // The scheduled service sets the total time budget.
       await sleep(portalRequestSpacingMs, undefined, {
         signal: controller.signal,
       });

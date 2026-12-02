@@ -36,7 +36,7 @@ export function installSourceDatabaseHooks() {
       await tx.execute(sql`delete from source_runs`);
       await tx.execute(sql`delete from reminder_fetch_batches`);
       await tx.execute(sql`delete from source_fetch_requests`);
-      await tx.execute(sql`update sources set last_success_at = null, last_attempt_at = null,
+      await tx.execute(sql`update sources set last_success_at = null, last_attempt_at = null, last_request_at = null,
         blocked_until = null, coverage = '{}'::jsonb`);
     });
   }, 60_000);

@@ -18,6 +18,32 @@ export function sourceClientDb(client: PoolClient) {
   return drizzle(client, { schema });
 }
 
+export async function reserveSourceRequest(
+  client: PoolClient,
+  source: SourceId,
+  spacing: number,
+) {
+  const { rows } = await client.query<{ delay: number }>(
+    `update sources
+     set last_request_at = greatest(clock_timestamp(), last_request_at + $2 * interval '1 millisecond')
+     where id = $1
+     returning greatest(0, extract(epoch from last_request_at - clock_timestamp()) * 1000)::double precision as delay`,
+    [source, spacing],
+  );
+  if (!rows[0]) throw new Error('Missing source pacing state');
+  return Math.ceil(rows[0].delay);
+}
+
+export async function recordSourceRequest(
+  client: PoolClient,
+  source: SourceId,
+) {
+  await client.query(
+    'update sources set last_request_at = greatest(last_request_at, clock_timestamp()) where id = $1',
+    [source],
+  );
+}
+
 const activeRequest = (source: SourceId) =>
   and(
     eq(sourceFetchRequests.sourceId, source),

@@ -11,7 +11,20 @@ db=roznama_t006_ledger_fixture
 url="${DATABASE_URL%/*}/$db"
 export SOURCE_USER_AGENT='Roznama offline gate fixture (test@example.test)'
 "${compose[@]}" exec -T postgres createdb -U "$POSTGRES_USER" "$db"
-DATABASE_URL="$url" "${compose[@]}" run --rm -T --no-deps migrate
+"${compose[@]}" exec -T postgres psql -Xq -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$db" \
+  -c 'select pg_advisory_lock(71001); select pg_sleep(8)' >/dev/null &
+lock_holder=$!
+for _ in {1..50}; do
+  if "${compose[@]}" exec -T postgres psql -XAt -U "$POSTGRES_USER" -d "$db" \
+    -c 'select granted from pg_locks where locktype = '\''advisory'\'' and objid = 71001 and granted' | grep -qx t; then
+    break
+  fi
+  sleep 0.1
+done
+migration_rc=0
+DATABASE_URL="$url" "${compose[@]}" run --rm -T --no-deps migrate || migration_rc=$?
+wait "$lock_holder"
+[[ $migration_rc == 0 ]]
 
 run_jobs() {
   local expected="$1" job
