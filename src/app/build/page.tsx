@@ -7,7 +7,10 @@ import {
   useDraftState,
   writeDraftState,
 } from '@/modules/preferences/ui/draft-state';
-import { BuilderFields } from '@/modules/preferences/ui/builder-fields';
+import {
+  BuilderFields,
+  BuilderRequirement,
+} from '@/modules/preferences/ui/builder-fields';
 
 export default function BuildOnboarding() {
   const router = useRouter();
@@ -19,9 +22,7 @@ export default function BuildOnboarding() {
       back="/"
       actions={
         <>
-          {!enabled && (
-            <p className="onboarding-small">{copy.builder.required}</p>
-          )}
+          <BuilderRequirement invalid={!enabled} />
           <button
             type="button"
             className="onboarding-button"

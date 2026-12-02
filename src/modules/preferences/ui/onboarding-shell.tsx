@@ -7,12 +7,14 @@ export function OnboardingShell({
   back,
   children,
   actions,
+  headerAction,
   home = false,
 }: {
   title: string;
   back?: string;
   children: ReactNode;
   actions?: ReactNode;
+  headerAction?: ReactNode;
   home?: boolean;
 }) {
   return (
@@ -38,6 +40,7 @@ export function OnboardingShell({
           )
         )}
         <h1>{title}</h1>
+        {headerAction}
       </header>
       <div className="onboarding-content">{children}</div>
       {actions && <footer className="onboarding-actions">{actions}</footer>}
