@@ -24,6 +24,7 @@ import {
   googleTokenEndpoint,
 } from './fake-google.mjs';
 import { startSmtpFixture } from './smtp-fixture.mjs';
+import { seedAdminState } from '../admin/seed.mjs';
 
 const providers = [
   'BETTER_AUTH_SECRET',
@@ -71,6 +72,7 @@ const root = process.env.T001_EVIDENCE_DIR ?? '/tmp/roznama-t001-evidence';
 await mkdir(root, { recursive: true });
 const runtime = await mkdtemp(join(root, 'auth-fixture-'));
 const manifest = join(root, 'fixtures-' + appOrigin.port + '.json');
+const backupStatus = join(runtime, 'backup-status.json');
 const certificate = join(runtime, 'certificate.pem');
 const privateKey = join(runtime, 'key.pem');
 const key = randomUUID();
@@ -167,6 +169,12 @@ try {
             : 'Standalone log canary failed.\n',
         );
         response.writeHead(clean ? 200 : 500).end(JSON.stringify({ clean }));
+      } else if (request.url === '/admin/state') {
+        const { state } = JSON.parse(input);
+        await seedAdminState(testUrl, backupStatus, state);
+        response
+          .writeHead(200, { 'content-type': 'application/json' })
+          .end('{}');
       } else if (request.url === '/smtp/code') {
         const { email } = JSON.parse(input);
         const otp = smtp.take(email);
@@ -204,6 +212,13 @@ try {
     {
       env: {
         ...process.env,
+        ADMIN_EMAIL_ALLOWLIST: [
+          'admin-queue-chromium-desktop@example.test',
+          'admin-queue-iphone-webkit@example.test',
+          'admin-state-chromium-desktop@example.test',
+          'admin-state-iphone-webkit@example.test',
+        ].join(','),
+        BACKUP_STATUS_PATH: backupStatus,
         HOSTNAME: '127.0.0.1',
         PORT: appOrigin.port,
         DATABASE_URL: testUrl,
