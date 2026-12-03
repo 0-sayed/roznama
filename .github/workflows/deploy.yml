@@ -1,0 +1,145 @@
+name: Deploy Roznama
+
+on:
+  workflow_run:
+    workflows: [Continuous integration]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Staging last-good commit
+        required: true
+        type: string
+      digest:
+        description: Staging last-good image digest (sha256:...)
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  select:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      target: ${{ steps.request.outputs.target }}
+      sha: ${{ steps.request.outputs.sha }}
+      sequence: ${{ steps.request.outputs.sequence }}
+      digest: ${{ steps.request.outputs.digest }}
+    steps:
+      - id: request
+        shell: bash
+        run: |
+          repo=0-sayed/roznama
+          [[ $GITHUB_REF == refs/heads/main ]]
+          jq -e --arg repo "$repo" '.repository.full_name == $repo' "$GITHUB_EVENT_PATH" >/dev/null
+          digest=
+          case "$GITHUB_EVENT_NAME" in
+            workflow_run)
+              jq -e --arg repo "$repo" '.workflow_run |
+                .name == "Continuous integration" and .status == "completed" and
+                .conclusion == "success" and .event == "push" and .head_branch == "main" and
+                .head_repository.full_name == $repo and .head_repository.fork == false' "$GITHUB_EVENT_PATH" >/dev/null
+              target=staging
+              sha=$(jq -er '.workflow_run.head_sha | select(type == "string" and length == 40)' "$GITHUB_EVENT_PATH") || exit 1
+              sequence=$(jq -er '.workflow_run.run_number | select(type == "number")' "$GITHUB_EVENT_PATH")
+              [[ $sequence =~ ^[1-9][0-9]{0,8}$ ]]
+              ;;
+            workflow_dispatch)
+              target=production
+              sha=$(jq -er '.inputs.sha | select(type == "string" and length == 40)' "$GITHUB_EVENT_PATH") || exit 1
+              digest=$(jq -er '.inputs.digest | select(type == "string" and length == 71)' "$GITHUB_EVENT_PATH") || exit 1
+              [[ $digest =~ ^sha256:[a-f0-9]{64}$ ]]
+              sequence=0
+              ;;
+            *) exit 1 ;;
+          esac
+          [[ $sha =~ ^[a-f0-9]{40}$ ]]
+          printf 'target=%s\nsha=%s\nsequence=%s\ndigest=%s\n' "$target" "$sha" "$sequence" "$digest" >> "$GITHUB_OUTPUT"
+
+  publish:
+    if: needs.select.outputs.target == 'staging'
+    needs: select
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.select.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Sign in to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - id: image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: 'false'
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          build-args: |
+            ROZNAMA_REVISION=${{ needs.select.outputs.sha }}
+          tags: ghcr.io/0-sayed/roznama:${{ needs.select.outputs.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/0-sayed/roznama
+            org.opencontainers.image.revision=${{ needs.select.outputs.sha }}
+      - name: Record published image
+        env:
+          SHA: ${{ needs.select.outputs.sha }}
+          DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          [[ $SHA =~ ^[a-f0-9]{40}$ && $DIGEST =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'Published commit `%s` as `%s`.\n' "$SHA" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: [select, publish]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && github.ref_protected &&
+      needs.select.result == 'success' &&
+      ((needs.select.outputs.target == 'staging' && needs.publish.result == 'success') ||
+      (needs.select.outputs.target == 'production' && needs.publish.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions: {}
+    environment: ${{ needs.select.outputs.target }}
+    concurrency:
+      group: ${{ needs.select.outputs.target == 'staging' && format('roznama-staging-{0}', needs.select.outputs.sha) || 'roznama-production' }}
+      cancel-in-progress: false
+    steps:
+      - id: send
+        name: Request release
+        shell: bash
+        env:
+          SHA: ${{ needs.select.outputs.sha }}
+          SEQUENCE: ${{ needs.select.outputs.sequence }}
+          DIGEST: ${{ needs.publish.outputs.digest || needs.select.outputs.digest }}
+          DEPLOY_SSH_PRIVATE_KEY: ${{ secrets.DEPLOY_SSH_PRIVATE_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          umask 077
+          [[ $SHA =~ ^[a-f0-9]{40}$ && $DIGEST =~ ^sha256:[a-f0-9]{64}$ ]]
+          [[ $SEQUENCE =~ ^(0|[1-9][0-9]{0,8})$ ]]
+          [[ $DEPLOY_HOST =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ && $DEPLOY_USER =~ ^[a-z][a-z0-9-]+$ ]]
+          test -n "$DEPLOY_SSH_PRIVATE_KEY" && test -n "$DEPLOY_KNOWN_HOSTS"
+          private=$(mktemp -d)
+          trap 'rm -f -- "$private/identity" "$private/known_hosts"; rmdir -- "$private"' EXIT
+          printf '%s\n' "$DEPLOY_SSH_PRIVATE_KEY" > "$private/identity"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$private/known_hosts"
+          unset DEPLOY_SSH_PRIVATE_KEY DEPLOY_KNOWN_HOSTS
+          printf '%s %s %s\n' "$SHA" "$DIGEST" "$SEQUENCE" |
+            ssh -F /dev/null -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o "UserKnownHostsFile=$private/known_hosts" -o GlobalKnownHostsFile=/dev/null \
+              -o HostKeyAlgorithms=ssh-ed25519 -o LogLevel=QUIET -o ConnectTimeout=15 \
+              -i "$private/identity" -- "$DEPLOY_USER@$DEPLOY_HOST"

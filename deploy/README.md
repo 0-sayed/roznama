@@ -2,113 +2,131 @@
 
 ## Launch gates
 
-| Gate                                   | Owner                                    | Evidence required to proceed                                                                                   | State   |
-| -------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- | ------- |
-| Domain, DNS, and HTTPS (D18)           | Product owner and DNS operator           | Approved canonical origin, resolving DNS, and valid certificate                                                | Pending |
-| VPS staging and production (D7)        | VPS operator with product owner approval | Separate approval for each release and a scope audit of the shared Caddy configuration                         | Pending |
-| Google OAuth                           | Product owner and OAuth administrator    | Separate clients per environment and exact callback `<origin>/api/auth/callback/google`                        | Pending |
-| SMTP                                   | Product owner and mail administrator     | Verified sender and one authorized staging delivery with the expected event link                               | Pending |
-| VAPID keys                             | Product owner and VPS operator           | Stable production key pair in the owner vault and one staging device delivery                                  | Pending |
-| Backups and alerts                     | Product owner and backup operator        | Dedicated off-host prefix, verified encrypted copy, separate restore, and named primary and secondary contacts | Pending |
-| Live source access and first load (D8) | Product owner and source operator        | Approved portal access, honest source user agent, and success for both sources during the silent load          | Pending |
-| iPhone and Apple Calendar (D13, D17)   | Product owner and device tester          | Applicable physical-device results from the checklist below                                                    | Pending |
+| Gate                            | State    | Evidence                                                                                                           |
+| ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
+| Staging DNS A record            | Done     | The owner reports that `roznama.bandai.sa` points to `158.220.80.120`.                                             |
+| Resend SMTP sender              | Done     | The owner reports sender verification.                                                                             |
+| Staging host and GHCR           | Pending  | Bootstrap the host and make the package public.                                                                    |
+| Staging HTTPS and proxy privacy | Pending  | Make sure that HTTPS is valid, client IP replacement works, and synthetic feed credentials stay out of proxy logs. |
+| Staging SMTP delivery           | Pending  | Obtain approval to send one message. Make sure that the message opens the expected fixture event.                  |
+| Staging Google OAuth            | Deferred | Use email OTP.                                                                                                     |
+| Staging device                  | Pending  | Record a device notification, permission flow, and calendar subscription.                                          |
+| Independent backup recovery     | Pending  | Verify a copy in B2 and restore from it to a separate database.                                                    |
+| Live sources                    | Pending  | Approve portal access, complete a silent first load, and find zero notification jobs.                              |
+| Production                      | Pending  | Approve the origin, provision the host account, and set the Environment review gate.                               |
+
+## First staging deploy
+
+Staging uses `/opt/roznama-staging`, Compose project `roznama_staging`, and `127.0.0.1:13210`. Its public origin is `https://roznama.bandai.sa`. PostgreSQL 17 has no host port.
+
+1. Create the deploy key on your computer.
+
+   ```bash
+   ssh-keygen -t ed25519 -a 64 -N '' -C roznama-staging-cd -f ~/.ssh/roznama-staging-cd
+   ```
+
+2. On the VPS, make sure that the root-owned SMTP file exists at mode 0600. If the file is missing, install it before continuing. Use only the five SMTP settings in [.env.example](.env.example). Use Compose quoting for special characters. Bootstrap validates the settings without printing their values.
+
+   ```bash
+   sudo bash -c 'f=/opt/roznama-staging/.env; [[ -f $f && ! -L $f && $(stat -c "%u:%g:%a" -- "$f") == 0:0:600 ]]'
+   ```
+
+3. Run the pinned bootstrap on the VPS. After the owner approves the PR, the lead fills in its full 40-character head commit SHA. Fill in the public key from `~/.ssh/roznama-staging-cd.pub` and your verified owner email.
+
+   ```bash
+   sudo env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null bash -c 'set -euo pipefail; umask 077; [[ $1 =~ ^[a-f0-9]{40}$ ]]; d=$(mktemp -d); trap "rm -rf -- \"$d\"" EXIT; git -C "$d" init -q; git -C "$d" -c fetch.fsckObjects=true -c http.followRedirects=false fetch -q --no-tags --depth=1 https://github.com/0-sayed/roznama.git "$1"; [[ $(git -C "$d" rev-parse --verify "FETCH_HEAD^{commit}") == "$1" ]]; git -C "$d" archive "$1" deploy | tar --no-same-owner -xf - -C "$d"; bash "$d/deploy/bootstrap-staging.sh" --public-key "$2" --admin-email "$3"' _ '<approved-PR-head-SHA>' 'ssh-ed25519 <public-key-text>' '<verified-owner-email>'
+   ```
+
+   The command verifies the commit before it extracts the files. Bootstrap requires Linux amd64 and 1 GiB free. It uses the existing Docker engine, shared Caddy, OpenSSH, systemd, Python 3, GnuPG, jq, and Git. It saves the original Caddy configuration at `/opt/roznama-staging/state/caddy/original`.
+
+4. In GitHub, create the `staging` Environment. Choose Selected branches and tags under Deployment branches and tags. Add only `main` as a branch and leave tag rules empty. Add these four Environment secrets.
+
+   | Secret                   | Value                                                   |
+   | ------------------------ | ------------------------------------------------------- |
+   | `DEPLOY_SSH_PRIVATE_KEY` | Contents of the local `~/.ssh/roznama-staging-cd` file. |
+   | `DEPLOY_HOST`            | Host value from bootstrap output.                       |
+   | `DEPLOY_KNOWN_HOSTS`     | Exact known-hosts line from bootstrap output.           |
+   | `DEPLOY_USER`            | User value from bootstrap output.                       |
+
+   Compare the host fingerprint from bootstrap with your trusted VPS record. Protect `main` with required pull requests and at least one approving review. Disallow direct pushes and review bypass. Require a fresh approval after workflow changes.
+
+5. Merge the PR into `main`. The deploy runs after CI passes for the merged commit.
+6. If the GHCR package is private after the first publish, make it public. Rerun the failed deploy job for the published digest.
+7. Make sure that the health response shows the merged commit SHA in `revision`.
+
+   ```bash
+   curl -s https://roznama.bandai.sa/api/health
+   ```
+
+Use the reviewed bootstrap again to change the root-owned tooling. Keep application releases in GitHub Actions.
+
+## Application releases
+
+- A successful main push CI run publishes its exact commit to `ghcr.io/0-sayed/roznama` for Linux amd64. The publish job records the SHA and digest in its summary.
+- The staging deploy uses the published digest and checks the image revision. It takes a verified snapshot if a database volume exists. It records last good after local readiness and an HTTPS response with the candidate commit as `revision`.
+- If a migration or readiness probe fails, the controller restores the previous image digest. On a failed first release it stops web and keeps PostgreSQL. Read the staging state under `/opt/roznama-staging/state/`.
+- After a failed recovery, leave the failed release record and archive in place. Review the incident and retry once the cause is fixed. The controller reconciles an unfinished attempt under the same deployment lock.
+- Each project uses a named migration container. The controller stops any leftover migration before it changes web or accepts a release. Rollback, backup, and dispatch use local readiness during a DNS or TLS outage.
+
+Use expand and contract for schema changes. Expand means that a migration adds compatible schema before the code uses it. Contract means that a later release removes obsolete schema. Keep the previous image working after each migration. For each migration-bearing PR, use the previous release digest against the migrated fixture database. Run representative reads, writes, and jobs. Record the digest and results in the PR.
+
+For an incompatible migration, schedule a separate maintenance window. Pause timers and stop web and other writers before you take the recovery snapshot. Keep writes paused until you approve the cutover or restore. A pre-upgrade snapshot taken while web runs excludes later writes.
+
+### Deferred
+
+An attacker with both the staging SSH key and package write access can deploy another image. A future release will use `actions/attest-build-provenance`. The host will make sure that the digest, commit, and CI run match the trusted `main` workflow.
+
+## Production approval
+
+Create the `production` GitHub Environment with `main` as its only deployment branch. Require a review by the owner. Disable admin bypass if available. If the owner is the only reviewer, allow self-review so the owner can approve the separate job.
+
+Keep production secrets empty until its host setup is approved. Production uses `/opt/roznama`, project `roznama`, and `127.0.0.1:3200`. Provision a separate SSH account with the forced `roznama-cd production` command, its own credentials, and its approved origin. Configure off-host backup before release.
+
+The production workflow accepts the staging last-good SHA and digest. It reuses that image and requires the Environment review. The host rejects a tuple that differs from staging last good. If the owner approves using `roznama.bandai.sa` for production, move staging to a different verified HTTPS origin before the cutover.
+
+## Backup and recovery
+
+The backup job reads the active database from `DATABASE_URL`. `POSTGRES_DB` only names the database that PostgreSQL initializes for a fresh volume. The release controller reads the image digest from last good and supplies `ROZNAMA_IMAGE` to Compose.
+
+Staging begins with `ROZNAMA_BACKUP_MODE=local`. Each archive is encrypted, checked with `pg_restore --list`, and signed. The job keeps 14 days of verified local copies. Local mode leaves recovery from VPS loss pending.
+
+To enable B2, use a dedicated prefix and a root-owned rclone configuration at mode 0600. Set both `BACKUP_DESTINATION` and `BACKUP_RCLONE_CONFIG`. Set `ROZNAMA_BACKUP_MODE=off-host`. Run the backup job and make sure that the archived objects pass checksum verification. Restore a signed copy into a separate database. Record the private recovery key, signer fingerprint, and rclone credential in the owner vault.
+
+For an approved recovery, pause the target timers and preserve both the active database and the failed attempt record. Read `preUpgrade` and `previousImage` in the release state. Use the active digest from `last-good.json` as Compose input. Give the restore tool the adjacent signature, a private recovery keyring, the pinned signer fingerprint, and the database user from the operator configuration.
+
+```bash
+sudo bash -c '
+  umask 077
+  cd /opt/roznama-staging
+  export ROZNAMA_IMAGE=$(jq -er .image state/last-good.json)
+  export POSTGRES_USER=roznama_staging BACKUP_GPG_SIGNER="<approved-signer-fingerprint>"
+  bash deploy/restore.sh --project roznama_staging --env-file /opt/roznama-staging/.env \
+    --database roznama_restore_recovery --archive "<verified-archive-path>" --keyring "<operator-keyring>"
+'
+```
+
+Compare row counts and migration history. Test the compatible app digest against the restored database. For an approved cutover, change only `DATABASE_URL` and recreate web with that digest. Retain the original database. Make sure that readiness, sign-in, admin diagnostics, and backup pass before resuming timers.
+
+## Source and delivery gates
+
+Dispatch runs every 15 minutes and backups run at 02:15, both in Asia/Riyadh. The first healthy staging release activates those two timers. Set primary and secondary operations contacts. Report only the affected job, time, and failure code.
+
+Keep both source fetch timers disabled. Obtain separate approval for live source access and set the honest source user agent. Pause dispatch while the operator runs `fetch --live --silent` with the active digest. Make sure that both sources report success in `/admin` and that the silent load creates zero notification jobs. Enable source schedules only after approval.
+
+Before the pilot, send a mock forged header through Caddy and make sure that the upstream receives the peer IP. Use synthetic feed values and make sure that those values stay out of access and error logs. If the privacy gate fails, keep the calendar feed out of the pilot.
 
 ## Local rehearsal
 
-Use the local Docker engine and the existing app runtime and PostgreSQL 17 images. From the checkout root, put Caddy, GnuPG, rclone, jq, and Node on the tool path.
+Use the local Docker engine and the existing `roznama:t000` and `postgres:17-alpine` images. Install Caddy, GnuPG, and jq on the local tool path before the rehearsal. Build the app and packaged jobs locally.
 
-```sh
-export npm_config_store_dir=/media/Extra_13GB/.pnpm-store
-df -h / /home /media/Extra_13GB
-bash tests/ops/rehearse-t006.sh
+```bash
+pnpm build
+bash tests/ops/rehearse-t009.sh
 ```
 
-Stop if any checked mount has less than 1 GiB free. The script uses projects `roznama_t006_rehearsal` and `roznama_t006_rehearsal_fail` and ports 13200, 13201, and 13443. It uses fixture transport, a synthetic encryption key, and a local backup destination. It verifies timer units without installing them. Read the evidence in `/tmp/roznama-t006-evidence/`.
+The script stops below 1 GiB free. It uses separate projects, a local Caddy certificate, and fixture credentials. It removes the rehearsal images and volumes. Read the sanitized evidence under `/tmp/roznama-t009-evidence/`.
 
-## Approved staging
-
-1. Record staging approval and the independent staging HTTPS origin.
-2. Use `/opt/roznama-staging`, Compose project `roznama_staging`, and a free loopback port such as 13210.
-3. Use database `roznama_staging`, a project-scoped volume, and an independent backup status directory.
-4. Give staging its own provider credentials, stable feed secret, and off-host prefix.
-5. Use the release commands below with the staging project, paths, and loopback port. Add only the staging site to Caddy. Replace both placeholders in the site snippet with the staging domain and its `ROZNAMA_BIND_PORT`.
-6. Populate staging with approved fixtures. Start jobs manually for authorized staging delivery tests.
-7. Record readiness, admin access, proxy privacy, backup, restore, and device results. Obtain separate approval before production.
-
-## Approved production
-
-1. Record production approval. Check free disk space, port 3200, Docker context, and the shared Caddy configuration.
-2. Stage the release under `/opt/roznama`. Set `ROZNAMA_IMAGE` to the approved digest and keep the previous compatible digest.
-3. Copy `deploy/.env.example` to `/opt/roznama/.env` with mode 0600. Fill it through the secret manager.
-4. Set identical HTTPS values for `APP_ORIGIN` and `BETTER_AUTH_URL`. Set `TZ=Asia/Riyadh` and `ROZNAMA_BIND_PORT=3200`.
-5. Keep PostgreSQL private on the project network. Use verified admin addresses from the owner.
-6. Create the backup status directory as `root:1000` with mode 2750. Set `BACKUP_STATUS_PATH=/run/roznama/backup/status.json`.
-7. Before each upgrade or schema migration of an existing database, stop the four Roznama timers. Wait for active jobs to exit. Load the backup configuration from the owner vault into the operator environment. Take a fresh snapshot and record its verified archive name with the previous digest. If the snapshot fails, keep the timers paused and stop the upgrade.
-
-```sh
-cd /opt/roznama
-bash deploy/backup.sh --snapshot
-```
-
-8. Start PostgreSQL and apply the migration. If the migration succeeds, start web.
-
-```sh
-cd /opt/roznama
-dc() { docker compose --project-name roznama --env-file /opt/roznama/.env -f /opt/roznama/deploy/compose.yml "$@"; }
-dc up -d --wait postgres &&
-  dc run --rm -T --no-deps migrate &&
-  dc up -d --wait --no-deps web &&
-  curl --fail --silent http://127.0.0.1:3200/api/health
-```
-
-9. Replace `__ROZNAMA_DOMAIN__` with the approved domain and `__ROZNAMA_BIND_PORT__` with 3200. Add or replace only the Roznama block in `/opt/caddy/Caddyfile`.
-10. Validate the shared Caddyfile from its existing service with the normal mounts and plugins. Review the diff before reloading through that service.
-11. Verify HTTPS and security headers. Send a synthetic forged header and confirm that the upstream receives the peer client IP.
-12. Require runtime debug logging to be disabled. Verify that synthetic feed path and query values stay out of access and error logs. If this gate fails, leave `CALENDAR_FEED_SECRET` empty before starting the pilot.
-13. After approval for live portal access, run the silent first load with delivery timers paused.
-
-```sh
-dc run --rm -T --no-deps fetch --live --silent
-```
-
-14. In `/admin`, verify both source successes and review warnings. Confirm zero notification jobs from the silent first load.
-15. On the approved production host, install the four unit pairs from `deploy/systemd/`. Run `systemctl daemon-reload` and enable the four Roznama timers.
-
-```sh
-sudo systemctl daemon-reload
-sudo systemctl enable --now roznama-fetch.timer roznama-dispatch.timer roznama-manual-fetch.timer roznama-backup.timer
-systemctl list-timers 'roznama-*'
-```
-
-16. Keep the host in `Europe/Berlin`. Record the next runs.
-17. Record readiness, admin diagnostics, and the active image digest after the first scheduled runs.
-
-Fetch runs at 07:30 and 17:30 Riyadh time. A scheduled fetch waits up to 60 seconds for a busy source lock. It respects the original slot and the portal request interval. Dispatch runs every 15 minutes. Claim runs every minute and contacts a portal only after it acquires a pending request. Backup runs at 02:15 Riyadh time.
-
-Compose gates web, fetch, and dispatch on the migration service. The packaged fetch and dispatch jobs also check the active database for the release's migration entries. The timers skip Compose dependencies so that a timer never applies an upgrade.
-
-## Backup, restore, and incidents
-
-The backup job reads the active database from the same `DATABASE_URL` as web and jobs. Set the URL to the private `postgres` service and one plain database identifier. Omit query parameters and fragments. `POSTGRES_DB` only initializes the PostgreSQL volume.
-
-Each run creates a timestamped encrypted PostgreSQL archive. The job decrypts the stream and checks its listing with `pg_restore --list`. It signs the ciphertext and verifies the off-host copies of the archive and its `.sig` file. Only then can it prune managed files beyond the 14-day Riyadh retention window. If a newer unverified archive exists, the job leaves expired copies in place.
-
-Use a dedicated rclone prefix and a root-owned archive directory. Restrict `BACKUP_GPG_HOME` to the backup operator. Provision GnuPG keys for unattended backup verification and signing. Set `BACKUP_GPG_SIGNER` to the approved primary signing fingerprint for this environment. Keep the required private keys in the owner’s encrypted vault outside the VPS.
-
-Record vault references in the private handover. Store the database, Better Auth, OAuth, SMTP, VAPID, feed, rclone, and recovery credentials in the owner’s vault.
-
-The operator checks `/admin` after scheduled fetches and the daily backup. Assign primary and secondary operations contacts before launch. If fetch is overdue, dispatch fails, or backup status is failed or unavailable, page the primary through the approved channel. If the primary cannot respond, page the secondary. Record the job, time, and sanitized failure code.
-
-For recovery, stop all four Roznama timers and wait for active jobs to exit. Preserve the database and encrypted archive. If the previous image supports the current schema, pin its known-good digest and recreate web. Verify readiness and admin diagnostics before resuming timers.
-
-If the schema prevents image rollback, approve a recovery window. Retrieve the recorded `pre-upgrade` archive and its adjacent `.sig` file. Open a private operator keyring with the recovery key and the approved signer’s public key. Export the pinned `BACKUP_GPG_SIGNER` and `POSTGRES_USER` from the operator configuration. Allow disk space for a private ciphertext copy. Use a new `roznama_restore_*` database. The automated restore requires a valid signature from the pinned signer. Create a fresh signed snapshot before cutover.
-
-```sh
-bash deploy/restore.sh --project roznama --env-file /opt/roznama/.env \
-  --database roznama_restore_recovery --archive "$ENCRYPTED_ARCHIVE" --keyring "$OPERATOR_KEYRING"
-```
-
-Compare counts and migration history. Test the chosen app digest against the restored database. In the approved window, set `DATABASE_URL` in the deployment environment to the restored database, then recreate web with the compatible image. Keep `POSTGRES_DB` at its current initialization value. Verify readiness, sign-in, admin diagnostics, and a new verified backup of the active database. Retain the original database. Resume timers after the operator approves recovery.
+Use `bash tests/ops/rehearse-t009.sh --local-release` to rehearse release recovery with a loopback HTTPS fixture. The full rehearsal uses Caddy.
 
 ## Owner iPhone checklist
 

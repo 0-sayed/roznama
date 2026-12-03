@@ -53,7 +53,11 @@ test('Arabic bootstrap shell and metadata', async ({
   expect(health.status()).toBe(200);
   expect(health.headers()['cache-control']).toBe('no-store');
   expect(health.headers()['x-request-id']).toMatch(/^[0-9a-f-]{36}$/);
-  expect(await health.json()).toEqual({ status: 'ok', database: 'ready' });
+  expect(await health.json()).toEqual({
+    status: 'ok',
+    database: 'ready',
+    revision: process.env.ROZNAMA_REVISION ?? null,
+  });
 
   const responses = {
     '/': home,

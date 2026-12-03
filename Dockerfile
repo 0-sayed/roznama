@@ -16,7 +16,8 @@ FROM base AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends tzdata \
     && rm -rf /var/lib/apt/lists/*
-ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000
+ARG ROZNAMA_REVISION
+ENV NODE_ENV=production HOSTNAME=0.0.0.0 PORT=3000 ROZNAMA_REVISION=${ROZNAMA_REVISION}
 COPY --from=builder --chown=node:node /app/.next/standalone/ ./
 COPY --from=builder --chown=node:node /app/dist/jobs/ ./jobs/
 COPY --from=builder --chown=node:node /app/drizzle/ ./drizzle/

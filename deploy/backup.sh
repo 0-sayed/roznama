@@ -6,11 +6,13 @@ export TZ=Asia/Riyadh
 project=roznama
 env_file=/opt/roznama/.env
 archive_kind=daily
+local_only=false
 while (( $# )); do
   case "$1" in
     --project) project="${2:?Missing project}"; shift 2 ;;
     --env-file) env_file="${2:?Missing environment file}"; shift 2 ;;
     --snapshot) archive_kind=pre-upgrade; shift ;;
+    --local-only) local_only=true; shift ;;
     *) printf '%s\n' 'Invalid backup argument.' >&2; exit 2 ;;
   esac
 done
@@ -74,6 +76,14 @@ trap finish EXIT
 trap 'exit 1' HUP INT TERM
 
 df -Pk -- / "$ROZNAMA_BACKUP_DIR" | awk 'NR > 1 && $4 < 1048576 { low=1 } END { exit low }'
+failure=copy
+destination="${BACKUP_DESTINATION:-}"
+destination="${destination%/}"
+if ! "$local_only"; then
+  [[ $destination == *:* && -n ${destination##*:} && $destination != *$'\n'* &&
+     -f ${BACKUP_RCLONE_CONFIG:-} ]]
+fi
+failure=dump
 database="$(read_active_database "${compose[@]}")"
 failure=encrypt
 [[ -d ${BACKUP_GPG_HOME:-} && ${BACKUP_GPG_RECIPIENT:-} =~ ^([[:xdigit:]]{40}|[[:xdigit:]]{64})$ ]]
@@ -124,22 +134,19 @@ archive_stamp() {
   printf '%s%s\n' "$value" "$time"
 }
 
-failure=copy
-destination="${BACKUP_DESTINATION:-}"
-destination="${destination%/}"
-[[ $destination == *:* && -n ${destination##*:} && $destination != *$'\n'* &&
-   -f ${BACKUP_RCLONE_CONFIG:-} ]]
-remote=(rclone --config "$BACKUP_RCLONE_CONFIG" --ask-password=false --retries 1 --low-level-retries 1)
-for file in "$archive.sig" "$archive"; do
-  object="$destination/${file##*/}"
-  "${remote[@]}" copyto --immutable "$file" "$object" >/dev/null 2>&1
-  remote_hash="$("${remote[@]}" cat "$object" 2>/dev/null | sha256sum)"
-  local_hash="$(sha256sum -- "$file")"
-  [[ ${remote_hash%% *} == "${local_hash%% *}" ]]
-done
+if ! "$local_only"; then
+  failure=copy
+  remote=(rclone --config "$BACKUP_RCLONE_CONFIG" --ask-password=false --retries 1 --low-level-retries 1)
+  for file in "$archive.sig" "$archive"; do
+    object="$destination/${file##*/}"
+    "${remote[@]}" copyto --immutable "$file" "$object" >/dev/null 2>&1
+    remote_hash="$("${remote[@]}" cat "$object" 2>/dev/null | sha256sum)"
+    local_hash="$(sha256sum -- "$file")"
+    [[ ${remote_hash%% *} == "${local_hash%% *}" ]]
+  done
+fi
 
 failure=retention
-listing="$("${remote[@]}" lsf --files-only "$destination" 2>/dev/null)"
 shopt -s nullglob
 local_expired=()
 remote_expired=()
@@ -150,16 +157,19 @@ for file in "$ROZNAMA_BACKUP_DIR"/roznama-*.dump.gpg "$ROZNAMA_BACKUP_DIR"/rozna
     local_expired+=("$file")
   fi
 done
-while IFS= read -r remote_name; do
-  if ! stored="$(archive_stamp "$remote_name")"; then continue; fi
-  if [[ $stored > $stamp ]]; then exit 1; fi
-  if [[ ${stored%%T*} < $cutoff ]]; then
-    remote_expired+=("$remote_name")
-  fi
-done <<< "$listing"
-for remote_name in "${remote_expired[@]}"; do
-  "${remote[@]}" deletefile "$destination/$remote_name" >/dev/null 2>&1
-done
+if ! "$local_only"; then
+  listing="$("${remote[@]}" lsf --files-only "$destination" 2>/dev/null)"
+  while IFS= read -r remote_name; do
+    if ! stored="$(archive_stamp "$remote_name")"; then continue; fi
+    if [[ $stored > $stamp ]]; then exit 1; fi
+    if [[ ${stored%%T*} < $cutoff ]]; then
+      remote_expired+=("$remote_name")
+    fi
+  done <<< "$listing"
+  for remote_name in "${remote_expired[@]}"; do
+    "${remote[@]}" deletefile "$destination/$remote_name" >/dev/null 2>&1
+  done
+fi
 for file in "${local_expired[@]}"; do rm -- "$file"; done
 
 last_success="\"$(date -u +%Y-%m-%dT%H:%M:%S.%3NZ)\""
