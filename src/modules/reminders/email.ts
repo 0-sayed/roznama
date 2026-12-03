@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createConnection, type Socket } from 'node:net';
-import { createSmtpRelay, type SmtpEnv } from '../auth/smtp';
+import { createSmtpRelay, parseSender, type SmtpEnv } from '../auth/smtp';
 import { emailAddress } from '../auth/identity';
 import type { ProviderResult, SendPolicy, Target } from './contracts';
 import { targetHref } from './payload';
@@ -16,7 +16,7 @@ function escapeHtml(input: string) {
 }
 
 export function createReminderEmailSender(env: SmtpEnv) {
-  const validFrom = emailAddress.safeParse(env.SMTP_FROM).success;
+  const validFrom = parseSender(env.SMTP_FROM) !== null;
   return async (
     recipient: string,
     target: Target,
