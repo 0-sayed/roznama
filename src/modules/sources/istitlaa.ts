@@ -46,8 +46,8 @@ function text(value: unknown) {
 
 function bool(value: unknown) {
   if (typeof value === 'boolean') return value;
-  if (value === 0 || value === '0') return false;
-  if (value === 1 || value === '1') return true;
+  if (value === 0 || value === '0' || value === 'False') return false;
+  if (value === 1 || value === '1' || value === 'True') return true;
   throw new PortalFailure('malformed');
 }
 

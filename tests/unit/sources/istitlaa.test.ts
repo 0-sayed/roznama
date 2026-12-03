@@ -223,3 +223,17 @@ it.each([
     });
   },
 );
+
+it('reads boolean flags that the portal sends as True or False text', async () => {
+  const page = fixture('active-ar-page-1')
+    .replaceAll('"HasResults": false', '"HasResults": "False"')
+    .replace('"AllowComment": true', '"AllowComment": "True"');
+  const result = await readIstitlaa(portal({ 'active-ar-page-1': page }), {
+    today,
+  });
+  if (!result.complete) throw Error(result.reason);
+  expect(result.items[0]).toMatchObject({
+    hasResults: false,
+    allowComment: true,
+  });
+});

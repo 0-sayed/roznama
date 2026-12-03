@@ -334,3 +334,32 @@ it.each([
     });
   },
 );
+
+it('follows a widget permalink that carries a category segment', async () => {
+  const get = portal({
+    widget: fixture('widget-upcoming.json').replace(
+      '/decisions-and-regulations/4002491',
+      '/decisions-and-regulations/rules-and-regulations/4002491',
+    ),
+  });
+  const result = await readUqn(get, {});
+  if (!result.complete) throw Error(result.reason);
+  expect(
+    get.mock.calls
+      .map(([url]) => url.pathname)
+      .filter((path) => path.startsWith('/decisions-and-regulations/')),
+  ).toEqual(['/decisions-and-regulations/4002491']);
+  const slugged = portal({
+    rss: fixture('rss.xml').replace(
+      '/decisions-and-regulations/4002491',
+      '/decisions-and-regulations/rules-and-regulations/4002491',
+    ),
+  });
+  const viaRss = await readUqn(slugged, {});
+  if (!viaRss.complete) throw Error(viaRss.reason);
+  expect(viaRss.items[0]).toMatchObject({
+    externalId: '4002491',
+    officialUrl:
+      'https://www.uqn.gov.sa/decisions-and-regulations/rules-and-regulations/4002491',
+  });
+});

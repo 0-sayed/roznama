@@ -26,7 +26,7 @@ const origin = portalOrigins.uqn;
 const categoryIds = new Map<string, string>(
   gazetteCategories.map(({ id, label }) => [label, id]),
 );
-const detailPath = /^\/decisions-and-regulations\/(\d+)$/i;
+const detailPath = /^\/decisions-and-regulations\/(?:[a-z0-9-]+\/)?(\d+)$/i;
 const rssFields = new Set(['guid', 'link', 'title', 'pubDate', 'category']);
 const tabs = ['قادمة', 'نافذة'] as const;
 const detailParserVersion = 1;
@@ -47,6 +47,7 @@ interface WidgetRow {
   publicationRaw: string | null;
   hijriRaw: string | null;
   portalDate: string | null;
+  link: string | null;
 }
 
 interface UqnReadContext {
@@ -74,7 +75,7 @@ function canonical(input: string) {
   const id = detailPath.exec(url.pathname)?.[1];
   if (url.origin !== origin || url.username || url.password || !id)
     throw new PortalFailure('invalid_url');
-  return { id, link: origin + '/decisions-and-regulations/' + id };
+  return { id, link: origin + url.pathname };
 }
 
 function parseRss(text: string): RssRow[] {
@@ -202,6 +203,7 @@ async function reconcileListing(
   rss: RssRow[],
   prior: Set<string>,
   candidates: Map<string, RssRow | null>,
+  listingLinks: Map<string, string>,
 ) {
   const categories = [
     ...new Set(rss.flatMap((row) => (row.category ? [row.category] : []))),
@@ -219,12 +221,13 @@ async function reconcileListing(
         .filter((link) => detailPath.test(link.pathname));
       if (!links.length) throw new PortalFailure('partial');
       for (const href of links) {
-        const { id } = canonical(href.href);
+        const { id, link } = canonical(href.href);
         if (prior.has(id)) {
           found = true;
           break;
         }
         if (!candidates.has(id)) candidates.set(id, null);
+        if (!listingLinks.has(id)) listingLinks.set(id, link);
       }
       if (found) break;
       const next = $('a[rel="next"]').first().attr('href');
@@ -289,7 +292,8 @@ async function readWidgets(get: PortalGet) {
       for (const value of payload.articles as unknown[]) {
         const row = record(value);
         const permalink = raw(row.permalink);
-        const linkId = permalink ? canonical(permalink).id : null;
+        const linked = permalink ? canonical(permalink) : null;
+        const linkId = linked?.id ?? null;
         const articleId = row.cms_article_id;
         if (
           articleId != null &&
@@ -330,6 +334,7 @@ async function readWidgets(get: PortalGet) {
           publicationRaw: reportedPublication,
           hijriRaw: raw(row.hijri_date),
           portalDate,
+          link: linked?.link ?? null,
         });
       }
       const paginator = load(payload.paginator);
@@ -373,8 +378,14 @@ async function detail(
   rss: RssRow | null,
   widget: WidgetRow | undefined,
   old: UqnObservation | undefined,
+  link?: string,
 ): Promise<UqnObservation> {
-  const officialUrl = origin + '/decisions-and-regulations/' + id;
+  const officialUrl =
+    rss?.link ??
+    widget?.link ??
+    link ??
+    old?.officialUrl ??
+    origin + '/decisions-and-regulations/' + id;
   const matching =
     old?.officialUrl === officialUrl &&
     old.detailParserVersion === detailParserVersion
@@ -541,11 +552,12 @@ export async function readUqn(
           .slice(0, overlap === -1 ? rss.length : Math.max(12, overlap + 1))
           .filter(({ id }) => !prior.has(id))
       : initial;
+    const listingLinks = new Map<string, string>();
     const candidates = new Map<string, RssRow | null>(
       unobserved.map((row) => [row.id, row]),
     );
     if (prior.size && overlap === -1)
-      await reconcileListing(get, rss, prior, candidates);
+      await reconcileListing(get, rss, prior, candidates, listingLinks);
     for (const row of rss) {
       const old = context.retained?.get(row.id);
       if (
@@ -572,7 +584,14 @@ export async function readUqn(
     const items: UqnObservation[] = [];
     for (const [id, row] of candidates)
       items.push(
-        await detail(get, id, row, widgets.get(id), context.retained?.get(id)),
+        await detail(
+          get,
+          id,
+          row,
+          widgets.get(id),
+          context.retained?.get(id),
+          listingLinks.get(id),
+        ),
       );
     let auditCursor = context.auditCursor;
     for (const id of context.auditIds?.slice(0, 2) ?? []) {
