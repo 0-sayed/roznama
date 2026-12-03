@@ -11,6 +11,7 @@ import {
   PortalFailure,
   portalOrigins,
   portalRecord as record,
+  uqnDetailPath,
 } from './http';
 import { gazetteCategories } from './taxonomy';
 import type {
@@ -26,7 +27,7 @@ const origin = portalOrigins.uqn;
 const categoryIds = new Map<string, string>(
   gazetteCategories.map(({ id, label }) => [label, id]),
 );
-const detailPath = /^\/decisions-and-regulations\/(?:[a-z0-9-]+\/)?(\d+)$/i;
+const detailPath = uqnDetailPath;
 const rssFields = new Set(['guid', 'link', 'title', 'pubDate', 'category']);
 const tabs = ['قادمة', 'نافذة'] as const;
 const detailParserVersion = 1;
@@ -334,7 +335,7 @@ async function readWidgets(get: PortalGet) {
           publicationRaw: reportedPublication,
           hijriRaw: raw(row.hijri_date),
           portalDate,
-          link: linked?.link ?? null,
+          link: linked?.link ?? old?.link ?? null,
         });
       }
       const paginator = load(payload.paginator);

@@ -21,6 +21,8 @@ export const portalOrigins = {
   istitlaa: 'https://istitlaa.scbc.gov.sa',
 } as const;
 const handler = '/_layouts/15/ncc.rayak/ncchandler.ashx';
+export const uqnDetailPath =
+  /^\/decisions-and-regulations\/(?:[a-z0-9-]+\/)?(\d+)$/i;
 const categoryPaths = new Set(
   gazetteCategories.map(({ id }) => '/decisions/' + id),
 );
@@ -97,7 +99,7 @@ function allows(source: SourceId, url: URL) {
   const path = url.pathname.toLowerCase();
   return (
     ['/rssfeed/21', '/official-access', '/api/widget/77/json'].includes(path) ||
-    /^\/decisions-and-regulations\/\d+$/.test(path) ||
+    uqnDetailPath.test(path) ||
     categoryPaths.has(path)
   );
 }
