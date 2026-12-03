@@ -31,43 +31,89 @@ cp "$prefix" "$env_file"
 snapshot() { cp -- "$env_file" "$scratch/before"; }
 preserved() { cmp "$scratch/before" "$env_file"; }
 reject() {
+  local expected=$1
+  shift
   if ( "$@" ) >"$scratch/rejected" 2>&1; then
     printf 'Expected rejection: %s\n' "$1" >&2
     return 1
   fi
-  if grep -q 'fixture canary' "$scratch/rejected"; then return 1; fi
+  if grep -q 'fixture canary' "$scratch/rejected"; then
+    printf '%s\n' 'Bootstrap printed fixture SMTP material.' >&2
+    return 1
+  fi
+  if [[ -n $expected ]] && ! grep -Fxq -- "$expected" "$scratch/rejected"; then
+    printf 'Missing expected rejection: %s\n' "$expected" >&2
+    return 1
+  fi
 }
 vapid_material() { printf '%s %s\n' "$fixed_public" "$fixed_private"; }
 check_vapid() { [[ $1 == "$fixed_public" && $2 == "$fixed_private" ]]; }
 
 snapshot
-reject write_environment '' "$fingerprint"
+reject 'Cannot read staging configuration.' write_environment '' "$fingerprint"
 preserved
 chmod 640 "$env_file"
-reject write_environment "$admin_email" "$fingerprint"
+reject 'Staging requires a root-owned mode-0600 environment file.' write_environment "$admin_email" "$fingerprint"
 preserved
 chmod 600 "$env_file"
 write_environment "$admin_email" "$fingerprint" >"$scratch/result" 2>&1
 cmp -n "$(wc -c <"$prefix")" "$prefix" "$env_file"
 [[ $(stat -c '%a' "$env_file") == 600 ]]
-! grep -q 'fixture canary' "$scratch/result"
+if grep -q 'fixture canary' "$scratch/result"; then
+  printf '%s\n' 'Bootstrap printed fixture SMTP material.' >&2
+  exit 1
+fi
 snapshot
 write_environment "$admin_email" "$fingerprint"
 preserved
 printf "UNAPPROVED='unclosed\n" >>"$env_file"
 snapshot
-reject write_environment "$admin_email" "$fingerprint"
+reject 'Compose cannot read staging configuration.' write_environment "$admin_email" "$fingerprint"
 preserved
 sed -i '/^UNAPPROVED=/d; /^VAPID_PRIVATE_KEY=/d' "$env_file"
 snapshot
-reject write_environment "$admin_email" "$fingerprint"
+reject 'Cannot read staging configuration.' write_environment "$admin_email" "$fingerprint"
 preserved
 cp "$prefix" "$env_file"
 printf '\nAPP_ORIGIN=https://unapproved.example.test\n' >>"$env_file"
 snapshot
-reject write_environment "$admin_email" "$fingerprint"
+reject 'Cannot read staging configuration.' write_environment "$admin_email" "$fingerprint"
 preserved
 
+# Operator-approved source settings and restored database targets survive reruns.
+cp "$prefix" "$env_file"
+write_environment "$admin_email" "$fingerprint"
+sed -i 's/^SOURCE_USER_AGENT=$/SOURCE_USER_AGENT=Roznama-Fixture/; s|@postgres/roznama_staging$|@postgres:5432/roznama_restore_recovery|' "$env_file"
+snapshot
+write_environment "$admin_email" "$fingerprint"
+preserved
+sed -i 's|@postgres:5432/|@postgres:6543/|' "$env_file"
+snapshot
+reject 'Cannot read staging configuration.' write_environment "$admin_email" "$fingerprint"
+preserved
+
+# A failed install leaves the previous tool set intact.
+(
+  install() {
+    local -a args=()
+    while (($#)); do
+      case "$1" in -o|-g) shift 2 ;; *) args+=("$1"); shift ;; esac
+    done
+    if [[ -e $scratch/reject-tools && ${args[*]} == */host-lib.sh* ]]; then return 1; fi
+    command install "${args[@]}"
+  }
+  install_release_tools "$bootstrap_dir" "$root"
+  cp -a "$root/deploy" "$scratch/old-tools"
+  cp -a "$bootstrap_dir" "$scratch/new-tools"
+  printf '\n# Updated fixture\n' >>"$scratch/new-tools/backup.sh"
+  touch "$scratch/reject-tools"
+  reject '' install_release_tools "$scratch/new-tools" "$root"
+  diff -r "$scratch/old-tools" "$root/deploy"
+  rm -- "$scratch/reject-tools"
+  install_release_tools "$scratch/new-tools" "$root"
+  cmp "$scratch/new-tools/backup.sh" "$root/deploy/backup.sh"
+  cmp "$scratch/new-tools/compose.yml" "$root/deploy/compose.yml"
+)
 caddy_host="$scratch/Caddyfile"
 caddy_config=/etc/caddy/Caddyfile
 caddy_container=fixture-caddy
@@ -82,8 +128,8 @@ docker_local() {
       if [[ -e $scratch/directory-mount ]]; then
         source=${caddy_host%/*} destination=${caddy_config%/*}
       fi
-      jq -n --arg source "$source" --arg destination "$destination" '
-        [{Id:"fixture-caddy",Path:"caddy",Args:["run","--config","/etc/caddy/Caddyfile"],
+      jq -n --arg source "$source" --arg destination "$destination" --arg flag "${caddy_flag:-}" '
+        [{Id:"fixture-caddy",Path:"caddy",Args:(["run","--config","/etc/caddy/Caddyfile"] + (if $flag=="" then [] else [$flag] end)),
           Mounts:[{Type:"bind",Source:$source,Destination:$destination,RW:true}],
           HostConfig:{NetworkMode:"host"}},
          {Id:"other-app",Path:"app",Args:[],Mounts:[]}]'
@@ -132,6 +178,9 @@ printf 'other.example.test {\n\trespond "other"\n}' >"$scratch/original"
 cp "$scratch/original" "$caddy_host"
 detect_caddy
 [[ $caddy_container == fixture-caddy && $caddy_config == /etc/caddy/Caddyfile ]]
+for flag in -w -r -ew --watch --resume; do
+  caddy_flag=$flag reject 'Cannot uniquely detect the shared Caddy container and active bind-mounted configuration.' detect_caddy
+done
 inode=$(stat -c %i "$caddy_host")
 touch "$scratch/expect-unpublished"
 install_caddy "$snippet"
@@ -151,19 +200,19 @@ cmp "$scratch/installed" "$scratch/active"
 for conflict in conflict-fixture debug-fixture; do
   printf '%s\n' "$conflict" >"$caddy_host"
   cp "$caddy_host" "$scratch/before-caddy"
-  reject install_caddy "$snippet"
+  reject 'Shared Caddy has debug logging or a conflicting staging hostname.' install_caddy "$snippet"
   cmp "$scratch/before-caddy" "$caddy_host"
 done
 cp "$scratch/original" "$caddy_host"
 : >"$MOCK_TRACE"
 touch "$scratch/bad-candidate"
-reject install_caddy "$snippet"
+reject 'The running Caddy container rejected the full candidate.' install_caddy "$snippet"
 cmp "$scratch/original" "$caddy_host"
 [[ $(cat "$MOCK_TRACE") == validate ]]
 rm "$scratch/bad-candidate"
 : >"$MOCK_TRACE"
 touch "$scratch/bad-reload"
-reject install_caddy "$snippet"
+reject 'Caddy could not reload the validated configuration.' install_caddy "$snippet"
 cmp "$scratch/original" "$caddy_host"
 [[ $(cat "$MOCK_TRACE") == $'validate\nreload\nvalidate\nreload' ]]
 rm "$scratch/bad-reload"
@@ -181,13 +230,13 @@ cmp "$scratch/original" "$root_copy"
     fi
     command cat "$@"
   }
-  reject install_caddy "$snippet"
+  reject 'Cannot publish the validated Caddyfile.' install_caddy "$snippet"
   [[ -e $scratch/short-write ]]
   cmp "$scratch/original" "$caddy_host"
   [[ $(stat -c %i "$caddy_host") == "$inode" ]]
 )
 touch "$scratch/kill-before-reload"
-reject install_caddy "$snippet"
+reject '' install_caddy "$snippet"
 rm "$scratch/kill-before-reload"
 cmp "$scratch/installed" "$caddy_host"
 cmp "$scratch/original" "$scratch/active"
@@ -209,7 +258,7 @@ cp "$scratch/original" "$caddy_host"
     command mv "$@" || return 1
     if [[ ${3:-} == "$pending" ]]; then kill -KILL "$BASHPID"; fi
   }
-  reject install_caddy "$snippet"
+  reject '' install_caddy "$snippet"
 )
 cmp "$scratch/installed" "$scratch/active"
 install_caddy "$snippet"
@@ -223,10 +272,13 @@ detect_caddy
 [[ $caddy_single == false ]]
 inode=$(stat -c %i "$caddy_host")
 touch "$scratch/change-during-validation"
-reject install_caddy "$snippet"
+reject 'Shared Caddyfile changed during validation.' install_caddy "$snippet"
 rm "$scratch/change-during-validation"
 grep -qx '# fixture operator edit' "$caddy_host"
-! grep -q '^# BEGIN ROZNAMA STAGING' "$caddy_host"
+if grep -q '^# BEGIN ROZNAMA STAGING' "$caddy_host"; then
+  printf '%s\n' 'Rejected edit left a staging block on disk.' >&2
+  exit 1
+fi
 [[ $(stat -c %i "$caddy_host") == "$inode" ]]
 [[ ! -e $root/state/caddy/pending ]]
 cp "$scratch/original" "$caddy_host"
@@ -238,13 +290,13 @@ cmp "$scratch/installed" "$scratch/active"
 ss() { if [[ -e $scratch/listener ]]; then printf '%s\n' 'LISTEN 0 20 0.0.0.0:13210 0.0.0.0:*'; fi; }
 owns_loopback_port 13210 ''
 touch "$scratch/listener"
-reject owns_loopback_port 13210 ''
-reject owns_loopback_port 13210 fixture-web
+reject '' owns_loopback_port 13210 ''
+reject '' owns_loopback_port 13210 fixture-web
 keyfile="$scratch/ssh"
 ssh-keygen -q -t ed25519 -N '' -f "$keyfile"
 read -r public_type public_material _ <"$keyfile.pub"
 key=$(normalize_key "$public_type $public_material fixture")
 [[ $key == "$public_type $public_material" ]]
-reject normalize_key $'ssh-ed25519 invalid\nother-key'
-reject normalize_key 'ssh-rsa invalid'
+reject '' normalize_key $'ssh-ed25519 invalid\nother-key'
+reject '' normalize_key 'ssh-rsa invalid'
 printf '%s\n' 'Bootstrap environment, key, port, Caddy detection, preservation, validation and rollback passed.'

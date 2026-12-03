@@ -29,7 +29,7 @@ sshd() {
   printf '%s\n' "$*" >>"$trace"
   [[ $# == 3 && $1 == -T && $2 == -C ]] || return 1
   printf '%s\n' 'port 22' 'pubkeyauthentication yes' \
-    'authorizedkeysfile .ssh/authorized_keys' 'authenticationmethods any' \
+    "authorizedkeysfile ${authorized_keys_file:-.ssh/authorized_keys}" 'authenticationmethods any' \
     "passwordauthentication ${password_auth:-no}" \
     "kbdinteractiveauthentication ${interactive_auth:-no}"
 }
@@ -54,13 +54,22 @@ sudo() {
   esac
 }
 reject() {
+  local expected=$1
   if (install_account "$key" "$home" "$sudoers") >"$scratch/rejected" 2>&1; then
     printf '%s\n' 'Unsafe deploy account was accepted.' >&2
     return 1
   fi
+  if ! grep -Fxq -- "$expected" "$scratch/rejected"; then
+    printf 'Missing expected rejection: %s\n' "$expected" >&2
+    return 1
+  fi
 }
 
-password_status=P reject
+password_status=P reject 'Deploy user password is unlocked.'
+for ignored in none /etc/ssh/deploy-keys; do
+  authorized_keys_file=$ignored reject 'The effective SSH configuration does not read the managed deploy key.'
+  [[ ! -e $sudoers && ! -e $home/.ssh/authorized_keys ]]
+done
 [[ ! -e $sudoers && ! -e $home/.ssh/authorized_keys ]]
 
 for auth in password keyboard-interactive; do
@@ -77,7 +86,7 @@ done
 rm -- "$sudoers" "$home/.ssh/authorized_keys"
 
 touch "$scratch/broad-grant"
-reject
+reject 'Deploy account has broader sudo access.'
 [[ ! -e $sudoers && ! -e $home/.ssh/authorized_keys ]]
 rm "$scratch/broad-grant"
 install_account "$key" "$home" "$sudoers" 2>"$scratch/warning"
@@ -85,7 +94,9 @@ install_account "$key" "$home" "$sudoers" 2>"$scratch/warning"
 [[ $(cat "$home/.ssh/authorized_keys") == "restrict,command=\"$forced\" $key" ]]
 [[ $(stat -c '%a' "$sudoers") == 440 ]]
 sudo -l -U "$account" /usr/local/sbin/roznama-cd staging
-! sudo -l -U "$account" /usr/local/sbin/roznama-cd production
-! sudo -l -U "$account" /bin/sh
+if sudo -l -U "$account" /usr/local/sbin/roznama-cd production ||
+  sudo -l -U "$account" /bin/sh; then exit 1; fi
+authorized_keys_file='%h/.ssh/authorized_keys /etc/ssh/other' install_account "$key" "$home" "$sudoers"
+authorized_keys_file="$home/.ssh/authorized_keys" install_account "$key" "$home" "$sudoers"
 install_account "$key" "$home" "$sudoers"
 printf '%s\n' 'Read-only SSH audit, locked password, forced command, exact sudo grant and idempotence passed.'

@@ -82,7 +82,7 @@ detect_caddy() {
   metadata=$(docker_local container inspect "${ids[@]}" 2>/dev/null) || fail 'Cannot inspect running containers.'
   matched=$(jq -ce --arg host "$caddy_host" '
     [ .[] | select((.Path | split("/") | last)=="caddy" and .HostConfig.NetworkMode=="host") |
-      select((.Args[0]=="run") and (all(.Args[]; test("^--(watch|resume)(=|$)") | not))) |
+      select((.Args[0]=="run") and (all(.Args[]; test("^--(watch|resume)(=|$)|^-e*[wr]") | not))) |
       . as $container | .Args as $args |
       [range(0; $args|length) as $i |
         if $args[$i]=="--config" then $args[$i+1]
@@ -294,6 +294,43 @@ UNIT
   done
 }
 
+install_release_tools() (
+  local source=$1 deploy_root=$2 next target="$2/deploy" script
+  if [[ -e $target || -L $target ]]; then owned_path dir "$target" || return 1; fi
+  next=$(mktemp -d "$deploy_root/.release-tools-XXXXXX") || return 1
+  trap 'rm -rf -- "$next"' EXIT
+  for script in active-database.sh backup.sh host-lib.sh release.sh restore.sh; do
+    install -o root -g root -m 0700 -- "$source/$script" "$next/$script" || return 1
+  done
+  install -o root -g root -m 0600 -- "$source/compose.yml" "$next/compose.yml" || return 1
+  sync -- "$next/"* "$next" || return 1
+  # An existing nonempty directory needs an atomic Linux directory exchange.
+  python3 -I - "$next" "$target" <<'PYTHON' || return 1
+import ctypes
+import os
+import sys
+
+source, target = map(os.fsencode, sys.argv[1:])
+if os.path.exists(target):
+    renameat2 = ctypes.CDLL(None, use_errno=True).renameat2
+    # RENAME_EXCHANGE and AT_FDCWD from the Linux renameat2 interface.
+    if renameat2(-100, source, -100, target, 2) != 0:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+else:
+    os.rename(source, target)
+PYTHON
+  sync -- "$deploy_root"
+)
+
+install_entrypoint() (
+  local source=$1 destination=$2 next
+  next=$(mktemp "${destination%/*}/.roznama-cd-XXXXXX") || return 1
+  trap 'rm -f -- "$next"' EXIT
+  install -o root -g root -m 0755 -- "$source" "$next" &&
+    sync -- "$next" && mv -fT -- "$next" "$destination" && sync -- "${destination%/*}"
+)
+
 record_host_key() {
   local effective=$1 identities leaf public host
   identities="$(awk '$1=="hostkey" {print $2}' <<<"$effective")"
@@ -323,7 +360,7 @@ exact_sudo_grant() {
 
 install_account() {
   local key=$1 home=$2 sudoers=$3 account=roznama-stage-deploy
-  local temporary line word effective allowed groups entry listing
+  local temporary line word effective allowed groups entry listing path paths key_path_found=false
   local command='/usr/bin/sudo -n /usr/local/sbin/roznama-cd staging'
   if ! getent passwd "$account" >/dev/null; then
     useradd --system --user-group --no-create-home --home-dir "$home" --shell /bin/sh "$account" ||
@@ -343,6 +380,15 @@ install_account() {
   done
   effective=$(sshd -T -C "user=$account,host=x,addr=203.0.113.10" 2>/dev/null) ||
     fail 'Cannot read the effective SSH configuration.'
+  paths=$(awk '$1=="authorizedkeysfile" {$1=""; print; exit}' <<<"$effective")
+  local -a key_paths
+  read -r -a key_paths <<<"$paths"
+  for path in "${key_paths[@]}"; do
+    if [[ $path == .ssh/authorized_keys || $path == "$home/.ssh/authorized_keys" || $path == %h/.ssh/authorized_keys ]]; then
+      key_path_found=true
+    fi
+  done
+  "$key_path_found" || fail 'The effective SSH configuration does not read the managed deploy key.'
   if grep -Eq '^(passwordauthentication|kbdinteractiveauthentication) yes$' <<<"$effective"; then
     printf 'Warning: The SSH audit found password or keyboard-interactive authentication enabled for %s.\n' "$account" >&2
   fi
@@ -470,7 +516,7 @@ main() {
       owned_path dir "$root/$directory" || fail 'The staging path has unsafe ownership.'
     fi
   done
-  install -d -o root -g root -m 0700 "$root/deploy" "$root/state" "$root/backups"
+  install -d -o root -g root -m 0700 "$root/state" "$root/backups"
   install -d -o root -g 1000 -m 2750 "$root/status"
   chown root:1000 "$root/status"
   chmod 2750 "$root/status"
@@ -482,12 +528,10 @@ main() {
   systemd-analyze verify "$bootstrap_workspace"/*.timer "$bootstrap_workspace"/*.service >/dev/null 2>&1 ||
     fail 'Generated staging units failed systemd validation.'
   install_account "$key" /var/lib/roznama-stage-deploy /etc/sudoers.d/roznama-stage-deploy
-  local script unit
-  for script in active-database.sh backup.sh host-lib.sh release.sh restore.sh; do
-    install -o root -g root -m 0700 "$bootstrap_dir/$script" "$root/deploy/$script"
-  done
-  install -o root -g root -m 0600 "$bootstrap_dir/compose.yml" "$root/deploy/compose.yml"
-  install -o root -g root -m 0755 "$bootstrap_dir/cd-entrypoint.sh" /usr/local/sbin/roznama-cd
+  install_release_tools "$bootstrap_dir" "$root" || fail 'Cannot publish the staging release tools.'
+  install_entrypoint "$bootstrap_dir/cd-entrypoint.sh" /usr/local/sbin/roznama-cd ||
+    fail 'Cannot publish the staging release entry point.'
+  local unit
   for unit in "$bootstrap_workspace"/*.timer "$bootstrap_workspace"/*.service; do
     install -o root -g root -m 0644 "$unit" /etc/systemd/system/
   done

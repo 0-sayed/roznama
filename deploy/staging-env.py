@@ -24,7 +24,6 @@ fixed = {
     "VAPID_SUBJECT": "mailto:" + email,
     "GOOGLE_CLIENT_ID": "",
     "GOOGLE_CLIENT_SECRET": "",
-    "SOURCE_USER_AGENT": "",
     "ROZNAMA_STATUS_DIR": root + "/status",
     "BACKUP_STATUS_PATH": "/run/roznama/backup/status.json",
     "ROZNAMA_BACKUP_DIR": root + "/backups",
@@ -40,6 +39,7 @@ mutable = {
     "BACKUP_RCLONE_CONFIG",
     "DATABASE_URL",
     "ROZNAMA_IMAGE",
+    "SOURCE_USER_AGENT",
 }
 managed = smtp | fixed.keys() | set(secret_keys) | set(pair) | mutable
 
@@ -83,7 +83,7 @@ def run():
         password = values.get("POSTGRES_PASSWORD", "")
         require(re.fullmatch(
             r"postgresql://roznama_staging:" + re.escape(password)
-            + r"@postgres/(?:roznama_staging|roznama_restore_[A-Za-z0-9_]+)",
+            + r"@postgres(?::5432)?/(?:roznama_staging|roznama_restore_[A-Za-z0-9_]+)",
             values["DATABASE_URL"],
         ) and password)
 
@@ -107,6 +107,7 @@ def run():
     desired = {
         **fixed,
         **generated,
+        "SOURCE_USER_AGENT": "",
         pair[0]: public,
         pair[1]: private,
         "DATABASE_URL": (
