@@ -63,10 +63,18 @@ archive="$(latest_archive)"
 jq -e '.outcome == "succeeded"' "$status" >/dev/null
 "${restore[@]}" --database roznama_restore_local --archive "$ROZNAMA_BACKUP_DIR/$archive"
 [[ $("${psql[@]}" -d roznama_restore_local -qc 'select value from t006_recovery_probe') == 24601 ]]
-if BACKUP_RCLONE_CONFIG= "${backup[@]}"; then
-  printf '%s\n' 'An incomplete remote backup configuration unexpectedly passed.' >&2
-  exit 1
-fi
+(
+  export BACKUP_DOCKER_PROBE="$scratch/backup-docker-probe"
+  docker() { touch "$BACKUP_DOCKER_PROBE"; return 74; }
+  export -f docker
+  if BACKUP_RCLONE_CONFIG= "${backup[@]}" >"$scratch/incomplete-config" 2>&1; then
+    printf '%s\n' 'An incomplete remote backup configuration unexpectedly passed.' >&2
+    exit 1
+  fi
+  grep -Fxq 'Backup failed during copy.' "$scratch/incomplete-config"
+  jq -e '.outcome == "failed" and .failure == "copy"' "$status" >/dev/null
+  [[ ! -e $BACKUP_DOCKER_PROBE && $(latest_archive) == "$archive" ]]
+)
 printf '%s\n' 'Local backup, signed restore, and incomplete remote configuration passed.'
 if [[ ${3:-} == --local-only ]]; then exit 0; fi
 rm -- "$ROZNAMA_BACKUP_DIR/$archive" "$ROZNAMA_BACKUP_DIR/$archive.sig"
