@@ -1,0 +1,11 @@
+# Staging bootstrap input. Use Docker Compose dotenv syntax.
+# Fill all five values. Keep the input file private.
+SMTP_HOST=
+SMTP_PORT=
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=
+
+# Staging bootstrap adds the application, database, push, and backup settings.
+# The release controller supplies ROZNAMA_IMAGE from the release digest.
+# Keep the generated secrets stable across releases.

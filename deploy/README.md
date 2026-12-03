@@ -25,7 +25,7 @@ Staging uses `/opt/roznama-staging`, Compose project `roznama_staging`, and `127
    ssh-keygen -t ed25519 -a 64 -N '' -C roznama-staging-cd -f ~/.ssh/roznama-staging-cd
    ```
 
-2. On the VPS, make sure that the root-owned SMTP file exists at mode 0600. If the file is missing, install it before continuing. Use only the five SMTP settings in [.env.example](.env.example). Use Compose quoting for special characters. Bootstrap validates the settings without printing their values.
+2. On the VPS, make sure that the root-owned SMTP file exists at mode 0600. If the file is missing, install it before continuing. Use only the five settings in [staging.smtp.example](staging.smtp.example). Use Compose quoting for special characters. Bootstrap validates the settings without printing their values.
 
    ```bash
    sudo bash -c 'f=/opt/roznama-staging/.env; [[ -f $f && ! -L $f && $(stat -c "%u:%g:%a" -- "$f") == 0:0:600 ]]'
@@ -48,7 +48,7 @@ Staging uses `/opt/roznama-staging`, Compose project `roznama_staging`, and `127
    | `DEPLOY_KNOWN_HOSTS`     | Exact known-hosts line from bootstrap output.           |
    | `DEPLOY_USER`            | User value from bootstrap output.                       |
 
-   Compare the host fingerprint from bootstrap with your trusted VPS record. Protect `main` with required pull requests and at least one approving review. Disallow direct pushes and review bypass. Require a fresh approval after workflow changes.
+   Compare the host fingerprint from bootstrap with your trusted VPS record. Require pull requests and the passing `CI` status check for `main`. Set required approvals to zero so the sole maintainer can merge. Keep “Require approval of the most recent reviewable push” off. Disallow direct pushes and bypass for all users, including admins.
 
 5. Merge the PR into `main`. The deploy runs after CI passes for the merged commit.
 6. If the GHCR package is private after the first publish, make it public. Rerun the failed deploy job for the published digest.
@@ -66,7 +66,7 @@ Use the reviewed bootstrap again to change the root-owned tooling. Keep applicat
 - The staging deploy uses the published digest and checks the image revision. It takes a verified snapshot if a database volume exists. It records last good after local readiness and an HTTPS response with the candidate commit as `revision`.
 - If a migration or readiness probe fails, the controller restores the previous image digest. On a failed first release it stops web and keeps PostgreSQL. Read the staging state under `/opt/roznama-staging/state/`.
 - After a failed recovery, leave the failed release record and archive in place. Review the incident and retry once the cause is fixed. The controller reconciles an unfinished attempt under the same deployment lock.
-- Each project uses a named migration container. The controller stops any leftover migration before it changes web or accepts a release. Rollback, backup, and dispatch use local readiness during a DNS or TLS outage.
+- The controller creates the migration container without starting it. It starts only that container ID and removes leftover migration containers before it changes web. Rollback, backup, and dispatch use local readiness during a DNS or TLS outage.
 
 Use expand and contract for schema changes. Expand means that a migration adds compatible schema before the code uses it. Contract means that a later release removes obsolete schema. Keep the previous image working after each migration. For each migration-bearing PR, use the previous release digest against the migrated fixture database. Run representative reads, writes, and jobs. Record the digest and results in the PR.
 
@@ -80,7 +80,7 @@ An attacker with both the staging SSH key and package write access can deploy an
 
 Create the `production` GitHub Environment with `main` as its only deployment branch. Require a review by the owner. Disable admin bypass if available. If the owner is the only reviewer, allow self-review so the owner can approve the separate job.
 
-Keep production secrets empty until its host setup is approved. Production uses `/opt/roznama`, project `roznama`, and `127.0.0.1:3200`. Provision a separate SSH account with the forced `roznama-cd production` command, its own credentials, and its approved origin. Configure off-host backup before release.
+Keep production secrets empty until its host setup is approved. Production uses `/opt/roznama`, project `roznama`, and `127.0.0.1:3200`. Provision a separate SSH account with the forced `roznama-cd production` command, its own credentials, and its approved origin. Use the [production environment example](.env.example) for the host settings. Configure off-host backup before release.
 
 The production workflow accepts the staging last-good SHA and digest. It reuses that image and requires the Environment review. The host rejects a tuple that differs from staging last good. If the owner approves using `roznama.bandai.sa` for production, move staging to a different verified HTTPS origin before the cutover.
 
@@ -92,17 +92,26 @@ Staging begins with `ROZNAMA_BACKUP_MODE=local`. Each archive is encrypted, chec
 
 To enable B2, use a dedicated prefix and a root-owned rclone configuration at mode 0600. Set both `BACKUP_DESTINATION` and `BACKUP_RCLONE_CONFIG`. Set `ROZNAMA_BACKUP_MODE=off-host`. Run the backup job and make sure that the archived objects pass checksum verification. Restore a signed copy into a separate database. Record the private recovery key, signer fingerprint, and rclone credential in the owner vault.
 
-For an approved recovery, pause the target timers and preserve both the active database and the failed attempt record. Read `preUpgrade` and `previousImage` in the release state. Use the active digest from `last-good.json` as Compose input. Give the restore tool the adjacent signature, a private recovery keyring, the pinned signer fingerprint, and the database user from the operator configuration.
+For an approved recovery, pause the target timers. Preserve the active database and the failed attempt record. Read `preUpgrade` and `previousImage` in the release state. Give the restore tool the adjacent signature, a private recovery keyring, the pinned signer fingerprint, and the database user from the operator configuration.
+
+For an established deployment, use the digest in `last-good.json`. If no release reached last good, select an approved digest from a trusted `main` CI run. Compare the digest and revision label with the CI record. Test its schema compatibility on the restored database before any cutover.
 
 ```bash
-sudo bash -c '
+sudo bash -eu -c '
   umask 077
   cd /opt/roznama-staging
-  export ROZNAMA_IMAGE=$(jq -er .image state/last-good.json)
+  if [[ -f state/last-good.json ]]; then
+    image=$(jq -er .image state/last-good.json)
+  else
+    image=$1
+  fi
+  [[ $image =~ ^ghcr\.io/0-sayed/roznama@sha256:[a-f0-9]{64}$ ]]
+  docker --context default image inspect "$image" >/dev/null
+  export ROZNAMA_IMAGE="$image"
   export POSTGRES_USER=roznama_staging BACKUP_GPG_SIGNER="<approved-signer-fingerprint>"
   bash deploy/restore.sh --project roznama_staging --env-file /opt/roznama-staging/.env \
     --database roznama_restore_recovery --archive "<verified-archive-path>" --keyring "<operator-keyring>"
-'
+' _ '<approved-image-reference-for-first-release-only>'
 ```
 
 Compare row counts and migration history. Test the compatible app digest against the restored database. For an approved cutover, change only `DATABASE_URL` and recreate web with that digest. Retain the original database. Make sure that readiness, sign-in, admin diagnostics, and backup pass before resuming timers.
