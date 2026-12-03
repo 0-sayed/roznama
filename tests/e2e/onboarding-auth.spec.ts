@@ -45,7 +45,10 @@ async function routeOAuth(
 
 async function openSetup(page: Page) {
   await page.goto('/');
-  await page.getByRole('link', { name: copy.home.start }).click();
+  await page
+    .locator('.landing-hero')
+    .getByRole('link', { name: copy.home.start })
+    .click();
   await page.getByRole('button', { name: copy.builder.next }).click();
   const close = page.getByRole('region', {
     name: copy.reminders.closingHeading,

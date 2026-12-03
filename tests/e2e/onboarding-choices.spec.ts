@@ -1,7 +1,14 @@
 import { eventTypes } from '../../src/modules/preferences/choices';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { onboardingCopy as copy } from '../../src/modules/preferences/onboarding-copy';
+import { landingCopy } from '../../src/modules/landing/copy';
 import { captureOnboarding } from './onboarding-evidence';
+import { expectUncheckedChoiceContrast } from './choice-contrast';
+
+test('unchecked choices meet 3:1 on /build', async ({ page }, info) => {
+  await page.goto('/build');
+  await expectUncheckedChoiceContrast(page, info);
+});
 
 async function activateWithKeyboard(page: Page, target: Locator) {
   await expect(target).toBeVisible();
@@ -17,7 +24,7 @@ test('reaches sign-in from home using only the keyboard', async ({ page }) => {
   await page.goto('/');
   await activateWithKeyboard(
     page,
-    page.getByRole('link', { name: copy.home.start }),
+    page.locator('.landing-hero').getByRole('link', { name: copy.home.start }),
   );
   await expect(
     page.getByRole('heading', { name: copy.builder.title }),
@@ -47,8 +54,12 @@ test('builds anonymous choices and opens every approved help sheet', async ({
   await expect(
     page.getByRole('heading', { name: copy.home.title }),
   ).toBeVisible();
-  await expect(page.getByText(copy.home.lead)).toBeVisible();
-  await expect(page.getByText(copy.home.installTip)).toBeVisible();
+  await expect(page.getByText(landingCopy.hero.lead)).toBeVisible();
+  const install = page
+    .locator('details')
+    .filter({ hasText: landingCopy.faq.install.question });
+  await expect(install.locator('summary')).toBeVisible();
+  await expect(install.getByText(landingCopy.faq.install.hint)).toBeHidden();
   await expect(
     page.getByRole('banner').getByRole('link', { name: 'تسجيل الدخول' }),
   ).toHaveAttribute('href', '/sign-in');
@@ -56,7 +67,10 @@ test('builds anonymous choices and opens every approved help sheet', async ({
     (await context.cookies()).some(({ name }) => name === 'roznama-draft'),
   ).toBe(false);
   await captureOnboarding(page, info, 'home');
-  await page.getByRole('link', { name: copy.home.start }).click();
+  await page
+    .locator('.landing-hero')
+    .getByRole('link', { name: copy.home.start })
+    .click();
 
   const gazette = page.getByRole('region', {
     name: copy.builder.gazette.heading,

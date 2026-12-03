@@ -18,6 +18,7 @@ import { calendarCopy } from '../copy';
 import type { calendarDates } from '../dates';
 import { calendarMonthHref, monthInRange } from '../view';
 import { CalendarDay } from './calendar-list';
+import { CalendarCellContent } from './calendar-cell-content';
 import { EventCard, type CalendarCard } from './event-card';
 
 interface MonthProps {
@@ -104,28 +105,11 @@ function MonthGrid({
                         data-event-count={info ? count : undefined}
                       >
                         {info && (
-                          <>
-                            <span className="calendar-cell-gregorian">
-                              {date.day}
-                            </span>
-                            <span
-                              className="calendar-cell-hijri"
-                              aria-hidden="true"
-                            >
-                              {info.labels.hijriDay}
-                            </span>
-                            <span
-                              className="calendar-cell-dots"
-                              aria-hidden="true"
-                            >
-                              {Array.from(
-                                { length: Math.min(count, 3) },
-                                (_, index) => (
-                                  <span key={index} />
-                                ),
-                              )}
-                            </span>
-                          </>
+                          <CalendarCellContent
+                            gregorianDay={date.day}
+                            hijriDay={info.labels.hijriDay}
+                            eventCount={count}
+                          />
                         )}
                       </div>
                     )}
