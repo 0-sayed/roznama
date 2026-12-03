@@ -45,7 +45,11 @@ sudo() {
     printf '    (ALL) NOPASSWD: ALL\n'
     return 0
   fi
-  [[ -f $sudoers ]] || return 1
+  if [[ ! -f $sudoers ]]; then
+    [[ -z $* ]] || return 1
+    printf 'User %s is not allowed to run sudo on x.\n' "$account"
+    return 0
+  fi
   grep -Fxq "$rule" "$sudoers" || return 1
   case "$*" in
     '') printf '    (root) NOPASSWD: /usr/local/sbin/roznama-cd staging\n' ;;

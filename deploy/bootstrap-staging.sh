@@ -349,12 +349,12 @@ record_host_key() {
 }
 
 exact_sudo_grant() {
-  awk '
+  awk -v minimum="${2:-1}" '
     /^ +\(/ {
       count++
       if ($0 !~ /^ +\(root\) NOPASSWD: \/usr\/local\/sbin\/roznama-cd staging$/) bad=1
     }
-    END {exit !(count==1 && !bad)}
+    END {exit !(count>=minimum && count<=1 && !bad)}
   ' <<<"$1"
 }
 
@@ -413,7 +413,7 @@ install_account() {
       fail 'Existing staging sudo rule differs.'
     fi
   fi
-  if listing=$(sudo -l -U "$account" 2>/dev/null) && ! exact_sudo_grant "$listing"; then
+  if listing=$(sudo -l -U "$account" 2>/dev/null) && ! exact_sudo_grant "$listing" 0; then
     rm -f -- "$temporary"
     fail 'Deploy account has broader sudo access.'
   fi
