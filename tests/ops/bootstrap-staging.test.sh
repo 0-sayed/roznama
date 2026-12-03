@@ -299,4 +299,7 @@ key=$(normalize_key "$public_type $public_material fixture")
 [[ $key == "$public_type $public_material" ]]
 reject '' normalize_key $'ssh-ed25519 invalid\nother-key'
 reject '' normalize_key 'ssh-rsa invalid'
+# sudo -l only matches the entry point once it exists, so the account step must follow it.
+steps=$(declare -f main | grep -oE '^ *(install_entrypoint|install_account) ' | tr -d ' ' | paste -sd ' ')
+[[ $steps == 'install_entrypoint install_account' ]]
 printf '%s\n' 'Bootstrap environment, key, port, Caddy detection, preservation, validation and rollback passed.'

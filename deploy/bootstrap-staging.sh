@@ -527,10 +527,10 @@ main() {
   render_units "$bootstrap_dir" "$bootstrap_workspace" "$root" || fail 'Cannot generate staging timer units.'
   systemd-analyze verify "$bootstrap_workspace"/*.timer "$bootstrap_workspace"/*.service >/dev/null 2>&1 ||
     fail 'Generated staging units failed systemd validation.'
-  install_account "$key" /var/lib/roznama-stage-deploy /etc/sudoers.d/roznama-stage-deploy
   install_release_tools "$bootstrap_dir" "$root" || fail 'Cannot publish the staging release tools.'
   install_entrypoint "$bootstrap_dir/cd-entrypoint.sh" /usr/local/sbin/roznama-cd ||
     fail 'Cannot publish the staging release entry point.'
+  install_account "$key" /var/lib/roznama-stage-deploy /etc/sudoers.d/roznama-stage-deploy
   local unit
   for unit in "$bootstrap_workspace"/*.timer "$bootstrap_workspace"/*.service; do
     install -o root -g root -m 0644 "$unit" /etc/systemd/system/
