@@ -114,7 +114,7 @@ audit_caddy() {
   jq -e --arg domain "$staging_domain" --argjson count "$expected" '
     all(.logging.logs[]?; (.level // "" | ascii_upcase) != "DEBUG") and
     ([.. | objects | .host? | arrays | .[] | ascii_downcase | rtrimstr(".") |
-      select(.==$domain or .=="*.bandai.sa" or .=="*")] | length==$count)
+      select(.==$domain or .=="*.bandai.sa" or .=="*")] | unique | length==$count)
   ' <<<"$adapted" >/dev/null 2>&1
 }
 
