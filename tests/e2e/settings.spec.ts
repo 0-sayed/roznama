@@ -26,6 +26,7 @@ import {
   setCalendarChoices,
   signInForCalendar,
 } from './calendar-fixtures';
+import { expectUncheckedChoiceContrast } from './choice-contrast';
 
 test.use({ trace: 'off' });
 let address: string;
@@ -52,6 +53,15 @@ async function openSettings(
     page.getByRole('heading', { name: deck.settings.title }),
   ).toBeVisible();
 }
+
+test('unchecked choices meet 3:1 on /settings/build', async ({
+  page,
+  baseURL,
+}, info) => {
+  await openSettings(page, requiredFixture(baseURL));
+  await page.goto('/settings/build');
+  await expectUncheckedChoiceContrast(page, info);
+});
 
 test('anchors_settings_to_calendar_header_and_disables_unavailable_push', async ({
   page,

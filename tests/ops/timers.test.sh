@@ -63,3 +63,18 @@ for day in ['2026-03-29', '2026-10-25']:
             assert all(time.strftime('%H:%M') == '23:15' for time in times)
 print('Four systemd timers passed verification and Riyadh DST schedule checks.')
 PY
+
+staging="$(mktemp -d)"
+trap 'rm -rf -- "$staging"' EXIT
+source "$root/deploy/bootstrap-staging.sh"
+render_units "$root/deploy" "$staging" /opt/roznama-staging
+systemd-analyze verify "$staging"/*.service "$staging"/*.timer
+for job in dispatch backup; do
+  diff -u <(grep '^OnCalendar=' "$units/roznama-$job.timer") \
+    <(grep '^OnCalendar=' "$staging/roznama-staging-$job.timer")
+  grep -qx "Unit=roznama-staging-$job.service" "$staging/roznama-staging-$job.timer"
+  grep -q "/opt/roznama-staging/deploy/release.sh job /opt/roznama-staging roznama_staging $job$" \
+    "$staging/roznama-staging-$job.service"
+done
+[[ $(find "$staging" -type f | wc -l) == 4 ]]
+printf '%s\n' 'Both generated staging timer pairs passed systemd validation.'

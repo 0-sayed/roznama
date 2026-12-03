@@ -267,7 +267,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await page.keyboard.press('Tab');
         await expect(page.locator(':focus-visible')).toHaveCount(1);
         await capture('landing-keyboard', false, false);
-        await page.getByRole('link', { name: deck.landing.hero.start }).click();
+        await page
+          .locator('.landing-hero')
+          .getByRole('link', { name: deck.landing.hero.start })
+          .click();
         await expect(
           page.getByRole('heading', { name: deck.builder.title }),
         ).toBeVisible();

@@ -49,6 +49,21 @@ export function EventBadge({ type }: { type: CalendarCard['type'] }) {
   );
 }
 
+export function EventCardContent({
+  card,
+}: {
+  card: Pick<CalendarCard, 'type' | 'title' | 'changed' | 'meta'>;
+}) {
+  return (
+    <>
+      <EventBadge type={card.type} />
+      <span className="calendar-card-title">{card.title}</span>
+      {card.changed && <span className="calendar-change">تغيّر الموعد</span>}
+      {card.meta && <span className="calendar-meta">{card.meta}</span>}
+    </>
+  );
+}
+
 export function EventCard({ card }: { card: CalendarCard }) {
   return (
     <Link
@@ -57,10 +72,7 @@ export function EventCard({ card }: { card: CalendarCard }) {
       prefetch={false}
       data-event-type={card.type}
     >
-      <EventBadge type={card.type} />
-      <span className="calendar-card-title">{card.title}</span>
-      {card.changed && <span className="calendar-change">تغيّر الموعد</span>}
-      {card.meta && <span className="calendar-meta">{card.meta}</span>}
+      <EventCardContent card={card} />
     </Link>
   );
 }

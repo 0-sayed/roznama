@@ -9,10 +9,11 @@ case "${1:-config}" in
     env \
       ROZNAMA_IMAGE=roznama:fixture ROZNAMA_BIND_PORT=13200 \
       ROZNAMA_STATUS_DIR=/tmp/roznama-fixture-status \
+      ROZNAMA_BACKUP_MODE=local ROZNAMA_BACKUP_DIR=/tmp/roznama-fixture-backups \
       APP_ORIGIN=https://127.0.0.1:13443 BETTER_AUTH_URL=https://127.0.0.1:13443 \
       POSTGRES_DB=roznama_t006_rehearsal POSTGRES_USER=fixture POSTGRES_PASSWORD=fixture \
       DATABASE_URL=postgresql://fixture:fixture@postgres/roznama_t006_rehearsal \
-      docker compose --env-file /dev/null -f "$file" -p roznama_t006_config --profile ops config --format json |
+      docker compose --env-file /dev/null -f "$file" -p roznama_t006_config --profile ops --profile host-config config --format json |
       jq -e '
         .services as $s |
         ([ $s.web.image, $s.fetch.image, $s.dispatch.image, $s.migrate.image ] | unique) == ["roznama:fixture"] and
@@ -30,7 +31,10 @@ case "${1:-config}" in
         $s.web.volumes[0].target == "/run/roznama/backup" and
         $s.fetch.entrypoint == ["node", "/app/jobs/fetch.cjs"] and
         $s.dispatch.entrypoint == ["node", "/app/jobs/dispatch.cjs"] and
-        ($s.fetch.profiles == ["ops"] and $s.dispatch.profiles == ["ops"])
+        ($s.fetch.profiles == ["ops"] and $s.dispatch.profiles == ["ops"]) and
+        $s["backup-config"].profiles == ["host-config"] and
+        $s["backup-config"].environment.ROZNAMA_BACKUP_MODE == "local" and
+        $s["backup-config"].environment.ROZNAMA_BACKUP_DIR == "/tmp/roznama-fixture-backups"
       ' >/dev/null
     printf '%s\n' 'Compose service, network, port and migration contracts passed.'
     ;;

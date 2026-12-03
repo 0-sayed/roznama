@@ -19,6 +19,7 @@ import {
   subscribeFromTap,
 } from '../../reminders/ui/setup-policy';
 import { consultationSectors, gazetteCategories } from '../../sources/taxonomy';
+import { ThemeOptions, ThemeToggle } from '../../theme/controls';
 import type { Choices, SourceGroup } from '../choices';
 import { leadTimeLabel, onboardingCopy } from '../onboarding-copy';
 import { OnboardingShell } from './onboarding-shell';
@@ -203,6 +204,7 @@ export function SettingsView({
     <OnboardingShell
       title={copy.title}
       back="/calendar"
+      headerAction={<ThemeToggle />}
       actions={
         <>
           {channel === 'push' && (
@@ -294,6 +296,7 @@ export function SettingsView({
           </form>
         </div>
       </div>
+      <ThemeOptions />
       <p className="onboarding-note">{copy.immediateNote}</p>
       {(feedback || remindersSaved) && (
         <p role="status" className="onboarding-note">
