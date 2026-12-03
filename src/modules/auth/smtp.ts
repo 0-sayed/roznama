@@ -8,9 +8,20 @@ export type SmtpEnv = NonNullable<
   ReturnType<typeof optionalAuthProvider<'email'>>
 >;
 
+const sender = /^\s*(?:([^<>"\r\n]+?)\s*<([^<>\s]+)>|([^<>\s]+))\s*$/;
+
+export function parseSender(value: string) {
+  const match = sender.exec(value);
+  if (!match) return null;
+  const address = emailAddress.safeParse(match[2] ?? match[3]);
+  return address.success
+    ? { name: match[1] ?? '', address: address.data }
+    : null;
+}
+
 export function createSmtpRelay(env: SmtpEnv, connection?: Socket) {
-  const from = emailAddress.safeParse(env.SMTP_FROM);
-  if (!from.success) throw new Error('Invalid environment: SMTP_FROM');
+  const from = parseSender(env.SMTP_FROM);
+  if (!from) throw new Error('Invalid environment: SMTP_FROM');
   const port = Number(env.SMTP_PORT);
   const transport = nodemailer.createTransport({
     host: env.SMTP_HOST,
@@ -23,7 +34,7 @@ export function createSmtpRelay(env: SmtpEnv, connection?: Socket) {
     socketTimeout: 10000,
     connection,
   });
-  return { transport, from: from.data };
+  return { transport, from };
 }
 
 export function createSmtpTransport(env: SmtpEnv): LoginCodeTransport {
