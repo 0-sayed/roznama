@@ -20,7 +20,7 @@ x-push: &push
   VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
 
-x-roznama-backup:
+x-roznama-backup: &backup
   ROZNAMA_BACKUP_MODE: ${ROZNAMA_BACKUP_MODE:-off-host}
   ROZNAMA_BACKUP_DIR: ${ROZNAMA_BACKUP_DIR:-}
   BACKUP_GPG_HOME: ${BACKUP_GPG_HOME:-}
@@ -30,6 +30,14 @@ x-roznama-backup:
   BACKUP_RCLONE_CONFIG: ${BACKUP_RCLONE_CONFIG:-}
 
 services:
+  # The host reads this model without starting the service. Some Compose
+  # versions omit extension fields from JSON output.
+  backup-config:
+    <<: *app
+    profiles: ['host-config']
+    entrypoint: ['/bin/false']
+    environment: *backup
+
   postgres:
     image: postgres:17-alpine
     pull_policy: never

@@ -5,7 +5,6 @@ export TZ=Asia/Riyadh
 
 script_dir="$(cd -- "$(dirname -- "$0")" && pwd)"
 source "$script_dir/host-lib.sh"
-source "$script_dir/active-database.sh"
 action=${1:-} root=${2:-} project=${3:-}
 [[ $root == /* && $project =~ ^[a-z0-9][a-z0-9_]{0,61}$ ]] || fail 'Invalid release target.'
 case "$action" in
@@ -25,6 +24,7 @@ owned_path dir "$root" && owned_path dir "$root/deploy" && owned_path dir "$stat
   owned_path file "$root/deploy/compose.yml" && private_file "$env_file" && private_file "$ready" ||
   fail 'Deployment root is not provisioned or has unsafe ownership.'
 open_lock "$lock" || fail 'Cannot acquire the deployment lock.'
+source "$script_dir/active-database.sh"
 for record in "$good" "$attempt"; do
   if [[ -e $record || -L $record ]]; then
     private_file "$record" || fail 'Release state has unsafe ownership.'
@@ -42,19 +42,23 @@ image_is_valid() { [[ $1 =~ $image_pattern ]]; }
 read_record() {
   jq -ce --arg image "$image_pattern" '
     select((.sha | type=="string" and test("^[a-f0-9]{40}$")) and
+      (.attemptId == null or (.attemptId | type=="string" and test("^[a-f0-9-]{36}$"))) and
       (.image | type=="string" and test($image)) and
       (.previousImage == null or (.previousImage | type=="string" and test($image))) and
       (.preUpgrade == null or (.preUpgrade | type=="string" and
         test("^roznama-[0-9-]+T[0-9]{15}-pre-upgrade\\.dump\\.gpg$"))))
   ' "$1" 2>/dev/null
 }
-good_record=''
-if [[ -e $good ]]; then
-  good_record=$(read_record "$good") || fail 'Invalid last-good release record.'
-  good_sequence=$(jq -er '.sequence | select(type=="number" and . >= 0 and . <= 999999999 and floor == .)' <<<"$good_record") ||
-    fail 'Invalid last-good release sequence.'
-fi
-previous=$(jq -r '.image' <<<"$good_record")
+read_good() {
+  good_record='' good_sequence=0 previous=''
+  if [[ -e $good || -L $good ]]; then
+    private_file "$good" && good_record=$(read_record "$good") || return 1
+    good_sequence=$(jq -er '.sequence | select(type=="number" and . >= 0 and . <= 999999999 and floor == .)' <<<"$good_record") ||
+      return 1
+    previous=$(jq -r '.image' <<<"$good_record")
+  fi
+}
+read_good || fail 'Invalid last-good release record or sequence.'
 candidate=''
 compose() {
   ROZNAMA_IMAGE="$image" docker_local compose -p "$project" --env-file "$env_file" -f "$root/deploy/compose.yml" "$@"
@@ -99,15 +103,33 @@ running_migrations() {
     --filter label=com.docker.compose.service=migrate
 }
 settle_migrations() {
-  local running
+  local outstanding
   local -a containers
-  running=$(running_migrations) || return 1
-  if [[ -n $running ]]; then
-    mapfile -t containers <<<"$running"
+  outstanding=$(migration_containers) || return 1
+  if [[ -n $outstanding ]]; then
+    mapfile -t containers <<<"$outstanding"
     docker_local stop --time 10 "${containers[@]}" >/dev/null 2>&1 || true
-    running=$(running_migrations) || return 1
-    [[ -z $running ]]
+    docker_local rm -f "${containers[@]}" >/dev/null 2>&1 || true
+    outstanding=$(migration_containers) || return 1
+    [[ -z $outstanding ]]
   fi
+}
+migration_containers() {
+  docker_local ps -aq --no-trunc --filter "label=com.docker.compose.project=$project" \
+    --filter label=com.docker.compose.service=migrate
+}
+run_migration() {
+  local id expected
+  # A surviving Compose client can only create a container. A delayed
+  # Docker start targets this exact ID, which recovery removes.
+  compose up --no-start --no-deps --no-build --pull never --no-recreate migrate || return 1
+  id=$(compose ps -aq --no-trunc migrate) && [[ $id =~ ^[a-f0-9]{64}$ ]] || return 1
+  expected=$(inspect_id "$image") || return 1
+  docker_local container inspect "$id" |
+    jq -e --arg expected "$expected" '.[0] | .Image==$expected and .State.Status=="created"' >/dev/null || return 1
+  docker_local start --attach "$id" || return 1
+  docker_local container inspect "$id" |
+    jq -e '.[0].State | .Status=="exited" and .ExitCode==0' >/dev/null
 }
 timer() { timeout --kill-after=5s 25s systemctl "$@" >/dev/null 2>&1; }
 restore_timers() {
@@ -126,7 +148,7 @@ read_configuration() {
   local -a backup_keys=(ROZNAMA_BACKUP_MODE ROZNAMA_BACKUP_DIR BACKUP_GPG_HOME BACKUP_GPG_RECIPIENT
     BACKUP_GPG_SIGNER BACKUP_DESTINATION BACKUP_RCLONE_CONFIG)
   unset "${backup_keys[@]}"
-  configuration=$(compose config --format json 2>/dev/null) || return 1
+  configuration=$(compose --profile host-config config --format json 2>/dev/null) || return 1
   jq -e --arg origin "$origin" --arg status "$root/status" '
     .services.web |
     .environment.APP_ORIGIN == $origin and .environment.BETTER_AUTH_URL == $origin and
@@ -141,7 +163,7 @@ read_configuration() {
   [[ $POSTGRES_USER =~ ^[a-zA-Z_][a-zA-Z0-9_]{0,62}$ ]] || return 1
   for key in "${backup_keys[@]}"; do
     local value
-    value=$(jq -er --arg key "$key" '."x-roznama-backup"[$key] |
+    value=$(jq -er --arg key "$key" '.services["backup-config"].environment[$key] |
       select(type=="string" and (test("[\u0000\r\n]") | not))' <<<"$configuration" 2>/dev/null) || return 1
     printf -v "$key" '%s' "$value"
   done
@@ -169,13 +191,17 @@ backup() {
   ROZNAMA_IMAGE="$image" timeout --kill-after=10s 600s bash "$root/deploy/backup.sh" "${backup_args[@]}" "$@"
 }
 reconcile() {
-  local saved old saved_image saved_sha schedule name prior committed=false
+  local saved old saved_image schedule name prior published expected saved_prior committed=false
   local -a restart=()
   settle_migrations || return 1
   saved=$(read_record "$attempt") || return 1
+  # A failed directory sync can leave the new record visible after rename.
+  read_good || return 1
   old=$(jq -r '.previousImage // empty' <<<"$saved")
   saved_image=$(jq -r '.image' <<<"$saved")
-  saved_sha=$(jq -r '.sha' <<<"$saved")
+  published=$(jq -cS . <<<"${good_record:-null}") || return 1
+  expected=$(jq -cS 'del(.timers,.previousGood)' <<<"$saved") || return 1
+  saved_prior=$(jq -cS '.previousGood' <<<"$saved") || return 1
   schedule=$(jq -er --arg dispatch "${timers[0]}" --arg backup "${timers[1]}" '
     .timers | select(type=="array" and length <= 2 and
       all(.[]; . == $dispatch or . == $backup)) | .[]?' <<<"$saved") || {
@@ -183,8 +209,9 @@ reconcile() {
       schedule=''
     }
   image=$saved_image
-  if [[ $saved_image == "$previous" && $saved_sha == "$(jq -r '.sha' <<<"$good_record")" ]]; then
+  if [[ $published == "$expected" && $published != "$saved_prior" ]]; then
     if locally_healthy; then
+      sync -- "$state" || return 1
       rm -- "$attempt" && sync -- "$state" || return 1
       return 0
     fi
@@ -255,7 +282,7 @@ fi
 
 image=$candidate
 read_configuration || fail 'Release configuration does not match the target.'
-settle_migrations || fail 'A migration container is still running. Web was left unchanged.'
+settle_migrations || fail 'A migration container could not be removed. Web was left unchanged.'
 if [[ -e $attempt ]]; then
   reconcile || fail 'Existing release recovery failed. Web is unavailable. Inspect the archive and state.'
 fi
@@ -319,9 +346,10 @@ for name in "${timers[@]}"; do
 done
 timer_state='[]'
 if (( ${#permitted[@]} )); then timer_state=$(printf '%s\n' "${permitted[@]}" | jq -Rsc 'split("\n")[:-1]'); fi
-jq -n --arg sha "$sha" --arg image "$candidate" --arg previous "$previous" --arg snapshot "$pre_upgrade" \
+read -r attempt_id </proc/sys/kernel/random/uuid || fail 'Cannot identify release attempt.'
+jq -n --arg id "$attempt_id" --arg sha "$sha" --arg image "$candidate" --arg previous "$previous" --arg snapshot "$pre_upgrade" \
   --argjson sequence "$sequence" --argjson timers "$timer_state" --argjson prior "${good_record:-null}" '
-    {sha:$sha,image:$image,sequence:$sequence,timers:$timers,previousGood:$prior,
+    {attemptId:$id,sha:$sha,image:$image,sequence:$sequence,timers:$timers,previousGood:$prior,
      previousImage:($previous | select(length>0) // null),preUpgrade:($snapshot | select(length>0) // null)}
   ' | atomic_write "$attempt" || fail 'Cannot record release attempt.'
 
@@ -331,7 +359,7 @@ cleanup_attempt() {
   trap '' HUP INT TERM
   if [[ -e $attempt ]]; then
     if reconcile; then
-      printf '%s\n' 'Failed candidate removed or previous web release recovered.' >&2
+      printf '%s\n' 'Release state reconciled.' >&2
     else
       printf '%s\n' 'Recovery failed. Inspect the release state and verified archive.' >&2
     fi
@@ -341,8 +369,8 @@ cleanup_attempt() {
 trap cleanup_attempt EXIT
 trap 'exit 1' HUP INT TERM
 timer stop "${timers[@]}" || fail 'Cannot pause deployment timers.'
-compose run --rm -T --no-deps --name "$project-migrate" migrate >/dev/null 2>&1 || fail 'Candidate migration failed.'
-settle_migrations || fail 'A migration container is still running. Web was left unchanged.'
+run_migration >/dev/null 2>&1 || fail 'Candidate migration failed.'
+settle_migrations || fail 'A migration container could not be removed. Web was left unchanged.'
 compose up -d --wait --wait-timeout 90 --no-deps web >/dev/null 2>&1 || fail 'Candidate web startup failed.'
 locally_healthy && wait_for_readiness "$origin/api/health" "$sha" ||
   fail 'Candidate did not pass loopback and revision-specific HTTPS readiness.'
@@ -352,7 +380,5 @@ else
   restore_timers "${permitted[@]}" || fail 'Cannot resume release timers.'
 fi
 jq 'del(.timers,.previousGood)' "$attempt" | atomic_write "$good" || fail 'Cannot publish last good.'
-good_record=$(cat -- "$good")
-previous=$candidate
-rm -- "$attempt"
+rm -- "$attempt" && sync -- "$state" || fail 'Cannot clear the release attempt.'
 printf 'Healthy release %s %s.\n' "$sha" "${candidate##*@}"

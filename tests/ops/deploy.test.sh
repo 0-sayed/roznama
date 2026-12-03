@@ -13,7 +13,6 @@ for root in "$scratch/staging" "$scratch/production"; do
   mkdir "$root/deploy" "$root/state" "$root/status" "$root/backups"
   cp "$repo/deploy/active-database.sh" "$root/deploy/"
   touch "$root/deploy/compose.yml" "$root/fixture.env"
-  ln -s fixture.env "$root/.fixture-link"
 done
 export ROOT="$scratch/staging" PROJECT=roznama_t009_test ORIGIN=https://fixture.invalid
 a= a64= b= b64= c= c64=
@@ -34,13 +33,29 @@ case "$1 $2" in
   'ps -q')
     [[ " $* " == *" --filter label=com.docker.compose.project=$PROJECT "* ]]
     [[ " $* " == *" --filter label=com.docker.compose.service=migrate "* ]]
-    if [[ -e $MOCK/leftover ]]; then echo fixture-migration; fi
+    if [[ -e $MOCK/leftover && ! -e $MOCK/created-migration ]]; then printf '%064d\n' 7; fi
+    ;;
+  'ps -aq')
+    [[ " $* " == *" --filter label=com.docker.compose.project=$PROJECT "* ]]
+    [[ " $* " == *" --filter label=com.docker.compose.service=migrate "* ]]
+    if [[ -e $MOCK/leftover ]]; then printf '%064d\n' 7; fi
     ;;
   'stop --time')
-    [[ $3 == 10 && $4 == fixture-migration ]]
+    [[ $3 == 10 && $4 == "$(printf '%064d' 7)" ]]
     echo stop-migration >>"$TRACE"
     [[ ! -e $MOCK/cannot-stop ]] || exit 1
-    rm "$MOCK/leftover"
+    rm -f -- "$MOCK/running-migration"
+    ;;
+  'rm -f')
+    [[ $3 == "$(printf '%064d' 7)" && ! -e $MOCK/cannot-stop ]]
+    rm -f -- "$MOCK/leftover" "$MOCK/created-migration"
+    ;;
+  'start --attach')
+    [[ $3 == "$(printf '%064d' 7)" && -e $MOCK/leftover && -e $MOCK/created-migration ]]
+    rm -- "$MOCK/created-migration"
+    printf 'migrate %s\n' "$(cat "$MOCK/migration-image")" >>"$TRACE"
+    if [[ -e $MOCK/interrupted ]]; then touch "$MOCK/running-migration"; exit 137; fi
+    [[ ! -e $MOCK/migrate-fails ]]
     ;;
   'image inspect')
     ref=${3:-}
@@ -60,6 +75,13 @@ case "$1 $2" in
   'container inspect')
     if [[ $3 == fixture-db ]]; then
       jq -n --arg name "${PROJECT}_postgres-data" '[{Mounts:[{Type:"volume",Name:$name,Destination:"/var/lib/postgresql/data"}]}]'
+    elif [[ $3 == "$(printf '%064d' 7)" ]]; then
+      [[ -e $MOCK/leftover ]]
+      case "$(cat "$MOCK/migration-image")" in "$ref_a") id=$a ;; "$ref_b") id=$b ;; "$ref_c") id=$c ;; esac
+      state=exited
+      if [[ -e $MOCK/created-migration ]]; then state=created; fi
+      if [[ -e $MOCK/running-migration ]]; then state=running; fi
+      jq -n --arg id "$id" --arg state "$state" '[{Image:$id,State:{Status:$state,ExitCode:0}}]'
     else
       jq -n --arg id "$(cat "$MOCK/current")" '[{Image:$id,State:{Running:true},NetworkSettings:{Ports:{"3000/tcp":[{HostIp:"127.0.0.1",HostPort:"13210"}]}}}]'
     fi
@@ -67,30 +89,31 @@ case "$1 $2" in
   'compose -p')
     shift 7
     case "$*" in
-      'config --format json')
+      'config --format json'|'--profile host-config config --format json')
         jq -n --arg origin "$ORIGIN" --arg status "$ROOT/status" --arg root "$ROOT" --arg mode "${MODE:-local}" '{
-          "x-roznama-backup":{
+          services:{"backup-config":{environment:{
             ROZNAMA_BACKUP_MODE:$mode,ROZNAMA_BACKUP_DIR:($root+"/backups"),BACKUP_GPG_HOME:($root+"/gpg"),
             BACKUP_GPG_RECIPIENT:("0"*39+"7"),BACKUP_GPG_SIGNER:("0"*39+"7"),
             BACKUP_DESTINATION:(if $mode=="off-host" then "fixture:copy" else "" end),
             BACKUP_RCLONE_CONFIG:(if $mode=="off-host" then $root+"/rclone.conf" else "" end)
-          },services:{web:{environment:{
+          }},web:{environment:{
           APP_ORIGIN:$origin,BETTER_AUTH_URL:$origin,DATABASE_URL:"postgresql://fixture:fixture@postgres/launch",BACKUP_STATUS_PATH:"/run/roznama/backup/status.json"},
           ports:[{host_ip:"127.0.0.1",published:"13210",target:3000}],
           volumes:[{source:$status,target:"/run/roznama/backup",read_only:true}]},postgres:{environment:{POSTGRES_USER:"fixture"}}}}'
         ;;
       'ps -aq web') [[ ! -s $MOCK/current ]] || echo fixture-web ;;
+      'ps -aq --no-trunc migrate')
+        if [[ -e $MOCK/leftover ]]; then printf '%064d\n' 7; fi ;;
       'ps -aq postgres') [[ ! -e $MOCK/volume ]] || echo fixture-db ;;
+      'up --no-start --no-deps --no-build --pull never --no-recreate migrate')
+        printf '%s\n' "$ROZNAMA_IMAGE" >"$MOCK/migration-image"
+        touch "$MOCK/leftover" "$MOCK/created-migration"
+        ;;
       up*postgres)
         printf '%s\n' postgres >>"$TRACE"; touch "$MOCK/volume"
         ;;
       exec*postgres*)
         [[ ! -e $MOCK/db-missing ]]
-        ;;
-      "run --rm -T --no-deps --name $PROJECT-migrate migrate")
-        printf 'migrate %s\n' "$ROZNAMA_IMAGE" >>"$TRACE"
-        if [[ -e $MOCK/interrupted ]]; then touch "$MOCK/leftover"; exit 137; fi
-        [[ ! -e $MOCK/migrate-fails ]]
         ;;
       up*web)
         [[ ! -e $MOCK/leftover ]]
@@ -123,6 +146,11 @@ if [[ $url == https:* ]]; then
   fi
 else
   echo loopback >>"$TRACE"
+  if [[ -e $MOCK/once-loopback-fails ]]; then
+    failed=$(cat "$MOCK/once-loopback-fails")
+    printf '%s\n' "$((failed + 1))" >"$MOCK/once-loopback-fails"
+    if (( failed < 4 )); then exit 7; fi
+  fi
   if [[ -s $MOCK/loopback-fails && $(cat "$MOCK/current") == $(cat "$MOCK/loopback-fails") ]]; then exit 7; fi
 fi
 printf '{"status":"ok","database":"ready","revision":"%s"}\n200' "$(cat "$MOCK/current")"
@@ -178,6 +206,13 @@ if printf '%s' "$a sha256:$a64 1" | bash "$entry" staging; then exit 1; fi
 if printf '%s\0 %s %s\n' "$a" "sha256:$a64" 1 | bash "$entry" staging; then exit 1; fi
 reject bash "$entry" unknown
 [[ ! -e $TRACE ]]
+rm -- "$ROOT/.env"
+ln -s fixture.env "$ROOT/.env"
+reject apply "$a" "$ref_a" 10
+grep -Fxq 'Deployment root is not provisioned or has unsafe ownership.' "$scratch/rejected"
+[[ ! -e $TRACE ]]
+rm -- "$ROOT/.env"
+ln "$ROOT/fixture.env" "$ROOT/.env"
 touch "$MOCK/port"
 reject apply "$a" "$ref_a" 10
 rm "$MOCK/port"
@@ -217,7 +252,7 @@ reject apply "$b" "$ref_b" 11
 rm "$MOCK/migrate-fails"
 no_change "$a"
 [[ ! -e $attempt ]]
-grep -qx 'Failed candidate removed or previous web release recovered.' "$scratch/rejected"
+grep -qx 'Release state reconciled.' "$scratch/rejected"
 echo "$b" >"$MOCK/https-fails"
 reject apply "$b" "$ref_b" 11
 rm "$MOCK/https-fails"
@@ -279,30 +314,80 @@ rm "$MOCK/loopback-fails"
 no_change "$b"
 [[ ! -e $attempt ]]
 
+# A created container can be the target of a late Docker start request.
+touch "$MOCK/leftover" "$MOCK/created-migration"
+: >"$TRACE"
+apply "$b" "$ref_b" 11
+[[ ! -e $MOCK/leftover ]]
+if docker start --attach "$(printf '%064d' 7)" >/dev/null 2>&1; then
+  printf '%s\n' 'Recovery left a migration container that could still start.' >&2
+  exit 1
+fi
+
+# A same-image retry that failed migration still owes the saved timers a restart.
+: >"$TRACE"
+printf '0\n' >"$MOCK/once-loopback-fails"
+touch "$MOCK/migrate-fails"
+reject apply "$b" "$ref_b" 11
+rm -- "$MOCK/migrate-fails" "$MOCK/once-loopback-fails"
+no_change "$b"
+[[ ! -e $attempt && $(grep -cx 'timers start' "$TRACE") == 2 ]]
+
+# A sync error after the last-good rename must leave the running and recorded
+# images in agreement once recovery clears the attempt.
+cat >"$scratch/bin/sync" <<'SH'
+#!/bin/bash
+set -eu
+if [[ ${!#} == "$ROOT/state" && -e $MOCK/fail-publish-sync ]] &&
+   jq -e --arg sha "$c" '.sha == $sha' "$ROOT/state/last-good.json" >/dev/null 2>&1; then
+  rm -- "$MOCK/fail-publish-sync"
+  exit 1
+fi
+exec /usr/bin/sync "$@"
+SH
+chmod 700 "$scratch/bin/sync"
+touch "$MOCK/fail-publish-sync"
+reject apply "$c" "$ref_c" 12
+[[ ! -e $MOCK/fail-publish-sync && ! -e $attempt ]]
+recorded=$(jq -r '.sha' "$state")
+[[ $recorded == "$(cat "$MOCK/current")" ]]
+bash "$release" job "$ROOT" "$PROJECT" dispatch
+
 (
   export ROOT="$scratch/production" PROJECT=roznama MODE=off-host
   : >"$TRACE"
-  reject apply "$c" "$ref_c" 0
+  reject apply "$a" "$ref_a" 0
   [[ ! -s $TRACE ]]
   mv "$ROOT/state/bootstrap-ready" "$ROOT/state/bootstrap-pending"
   reject apply "$b" "$ref_b" 0
   [[ ! -s $TRACE ]]
 )
 
-(
-  flock -x 9
-  locked="$scratch/locked"
-  touch "$locked"
-  sleep 1
-) 9>"$ROZNAMA_RELEASE_LOCK" &
-locker=$!
-while [[ ! -e $scratch/locked ]]; do sleep 0.01; done
+# Probe the real lock before the contender can wait.
+cat >"$scratch/bin/flock" <<'SH'
+#!/bin/bash
+set -eu
+if [[ $* == '-w 900 -x 9' ]]; then
+  if /usr/bin/flock -nx 9; then
+    touch "$MOCK/lock-was-free"
+    exit 1
+  fi
+  touch "$MOCK/contender-blocked"
+fi
+exec /usr/bin/flock "$@"
+SH
+chmod 700 "$scratch/bin/flock"
 : >"$TRACE"
-apply "$b" "$ref_b" 11 &
-contender=$!
-sleep 0.2
-[[ ! -s $TRACE ]]
-wait "$locker" "$contender"
-bash "$release" job "$ROOT" "$PROJECT" dispatch
+(
+  /usr/bin/flock -x 9
+  bash "$release" job "$ROOT" "$PROJECT" dispatch 9>&- &
+  contender=$!
+  result=0
+  timeout 8 bash -c 'until [[ -e $MOCK/contender-blocked || -e $MOCK/lock-was-free ]]; do sleep 0.02; done' || result=1
+  [[ -e $MOCK/contender-blocked && ! -e $MOCK/lock-was-free && ! -s $TRACE ]] || result=1
+  /usr/bin/flock -u 9
+  wait "$contender" || result=1
+  exit "$result"
+) 9<>"$ROZNAMA_RELEASE_LOCK"
 grep -qx dispatch "$TRACE"
 printf '%s\n' 'Release requests, order, rollback, reconciliation, promotion, locking and jobs passed.'

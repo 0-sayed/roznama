@@ -5,10 +5,10 @@ root="$(cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$root"
 mode=${1:-full}
 [[ $# -le 1 && ( $mode == full || $mode == --local-release ) ]]
-evidence=/tmp/roznama-t009-evidence
-mkdir -p "$evidence"
+evidence=$(mktemp -d "${TMPDIR:-/tmp}/roznama-t009-evidence-XXXXXX")
 log="$evidence/rehearsal.log"
 : >"$log"
+printf 'T009 rehearsal evidence: %s\n' "$evidence"
 trap 'printf "Rehearsal stopped at line %s.\n" "$LINENO" >&2' ERR
 
 if [[ -n ${GOOGLE_CLIENT_ID:-}${GOOGLE_CLIENT_SECRET:-}${SMTP_HOST:-}${SMTP_PASSWORD:-}${VAPID_PRIVATE_KEY:-} ]]; then
@@ -22,24 +22,30 @@ unset BACKUP_DESTINATION BACKUP_RCLONE_CONFIG BACKUP_GPG_HOME BACKUP_GPG_RECIPIE
 unset BACKUP_STATUS_PATH BETTER_AUTH_SECRET CALENDAR_FEED_SECRET SMTP_PORT SMTP_USER SMTP_FROM
 unset GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET SMTP_HOST SMTP_PASSWORD VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT
 export TZ=Asia/Riyadh NEXT_TELEMETRY_DISABLED=1
-disk() {
-  df -Pk -- / "$HOME" "$root" /var/lib/docker |
-    awk 'NR>1 && $4<1048576 {low=1} END {exit low}' ||
-    { printf '%s\n' 'Less than 1 GiB free on a rehearsal filesystem.' >&2; return 1; }
-}
-disk
-tools=(docker curl gpg gpgconf jq node)
-if [[ $mode == full ]]; then tools+=(caddy); else tools+=(openssl); fi
+tools=(docker curl gpg gpgconf jq node openssl)
+if [[ $mode == full ]]; then tools+=(caddy); fi
 for tool in "${tools[@]}"; do
   if ! command -v "$tool" >/dev/null; then
     printf 'T009 rehearsal blocked: missing local %s.\n' "$tool" | tee -a "$log" >&2
     exit 2
   fi
 done
+docker_root=$(docker --context default info --format '{{.DockerRootDir}}') ||
+  { printf '%s\n' 'Cannot read the local Docker data root.' >&2; exit 2; }
+[[ $docker_root == /* ]] || { printf '%s\n' 'Invalid local Docker data root.' >&2; exit 2; }
+disk() {
+  local filesystems
+  filesystems=$(df -Pk -- / "$HOME" "$root" "$evidence" "$docker_root") ||
+    { printf '%s\n' 'Cannot read space on a rehearsal filesystem.' >&2; return 1; }
+  awk 'NR>1 && $4<1048576 {low=1} END {exit low}' <<<"$filesystems" ||
+    { printf '%s\n' 'Less than 1 GiB free on a rehearsal filesystem.' >&2; return 1; }
+}
+disk
 docker --context default image inspect roznama:t000 postgres:17-alpine >/dev/null 2>&1 ||
   { printf '%s\n' 'T009 rehearsal requires the two existing local images.' >&2; exit 2; }
 [[ -f .next/standalone/server.js && -f dist/jobs/migrate.cjs ]] ||
   { printf '%s\n' 'Build the app and jobs locally before rehearsal.' >&2; exit 2; }
+bash tests/ops/bootstrap-staging.test.sh >>"$log" 2>&1
 
 node --input-type=module - <<'JS'
 import { createServer } from 'node:net';
@@ -376,7 +382,10 @@ done
 kill -KILL "$release_pid"
 wait "$release_pid" 2>/dev/null || [[ $? == 137 ]]
 release_pid=''
-docker inspect "$project-migrate" --format '{{.State.Running}}' | grep -qx true
+migrations=$(docker ps -q --no-trunc --filter "label=com.docker.compose.project=$project" \
+  --filter label=com.docker.compose.service=migrate)
+[[ $migrations =~ ^[a-f0-9]{64}$ ]]
+docker inspect "$migrations" --format '{{.State.Running}}' | grep -qx true
 timeout 90s bash "$release" apply "$target" "$project" "$port" "$origin" "$(revision 2)" "$(ref 2)" 11 >>"$log"
 [[ -z $(docker ps -q --filter "label=com.docker.compose.project=$project" --filter label=com.docker.compose.service=migrate) &&
    $(current_image) == "$(image_id b)" &&
