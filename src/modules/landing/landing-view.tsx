@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ThemeToggle } from '../theme/controls';
 import { landingCopy as copy } from './copy';
 import { DeletionNotice } from './deletion-notice';
 import { LandingPreview } from './landing-preview';
@@ -41,7 +42,10 @@ export function LandingView() {
           </span>
           {copy.hero.brand}
         </div>
-        <SignInLink />
+        <div className="theme-header-actions">
+          <SignInLink />
+          <ThemeToggle />
+        </div>
       </header>
       <main className="landing-main">
         <DeletionNotice />

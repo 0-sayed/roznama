@@ -459,6 +459,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
         .getByRole('link', { name: copy.hero.start });
       await page.keyboard.press('Tab');
       await page.keyboard.press('Tab');
+      await expect(
+        page.getByRole('button', { name: /^المظهر،/ }),
+      ).toBeFocused();
+      await page.keyboard.press('Tab');
       await expect(heroAction).toBeFocused();
       await expect(heroAction).toHaveCSS('outline-style', 'solid');
       await expect(

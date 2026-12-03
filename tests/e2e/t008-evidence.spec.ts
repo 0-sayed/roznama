@@ -113,17 +113,28 @@ for (const colorScheme of ['light', 'dark'] as const) {
             ? { width: 1440, height: 900 }
             : { width: 390, height: 844 },
           baseURL,
-          colorScheme,
+          colorScheme: colorScheme === 'light' ? 'dark' : 'light',
           locale: 'ar-SA',
           timezoneId: 'Asia/Riyadh',
           serviceWorkers: 'block',
         });
         try {
           await blockExternalBrowserRequests(context, target.origin);
+          await context.addCookies([
+            { name: 'roznama-theme', value: colorScheme, url: target.href },
+          ]);
           const page = await context.newPage();
           const response = await page.goto('/');
           expect(response?.status()).toBe(200);
           await expect(page).toHaveURL(target.href);
+          await expect(page.locator('html')).toHaveAttribute(
+            'data-theme',
+            colorScheme,
+          );
+          await expect(page.locator('html')).toHaveCSS(
+            'color-scheme',
+            colorScheme,
+          );
           await expect(page.getByRole('heading', { level: 1 })).toHaveText(
             landingCopy.hero.title,
           );
@@ -141,6 +152,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await screenshot('hero');
           await screenshot('full', true);
           if (port !== null) await detect(page, port, name);
+          await page.keyboard.press('Tab');
           await page.keyboard.press('Tab');
           await page.keyboard.press('Tab');
           await expect(page.locator('.landing-hero a')).toBeFocused();

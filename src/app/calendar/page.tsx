@@ -33,6 +33,7 @@ import { ForegroundBanner } from '@/modules/reminders/ui/foreground-banner';
 import { OnboardingShell } from '@/modules/preferences/ui/onboarding-shell';
 import { addDays, riyadhDay } from '@/modules/sources/dates';
 import { readSourceHealth } from '@/modules/sources/runner';
+import { ThemeToggle } from '@/modules/theme/controls';
 import { getDb } from '@/server/db/client';
 import { readShellEnv } from '@/server/env/schema';
 
@@ -122,14 +123,17 @@ export default async function CalendarPage({
     <OnboardingShell
       title={copy.title}
       headerAction={
-        <Link
-          href="/settings"
-          prefetch={false}
-          className="settings-gear"
-          aria-label={copy.settingsAria}
-        >
-          <span aria-hidden="true">⚙</span>
-        </Link>
+        <div className="theme-header-actions">
+          <ThemeToggle />
+          <Link
+            href="/settings"
+            prefetch={false}
+            className="settings-gear"
+            aria-label={copy.settingsAria}
+          >
+            <span aria-hidden="true">⚙</span>
+          </Link>
+        </div>
       }
     >
       <div className="calendar">

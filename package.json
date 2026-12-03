@@ -74,7 +74,7 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/with-local-env.mjs node_modules/drizzle-kit/bin.cjs migrate",
     "dev": "node --env-file-if-exists=.env scripts/with-local-env.mjs node_modules/next/dist/bin/next dev",
     "start": "node --env-file-if-exists=.env scripts/with-local-env.mjs .next/standalone/server.js",
-    "build:app": "TZ=Asia/Riyadh next build && node scripts/stage-standalone.mjs",
+    "build:app": "TZ=Asia/Riyadh next build && node scripts/check-app-rendering.mjs && node scripts/stage-standalone.mjs",
     "job:fetch": "bash scripts/test-source-offline.sh --db -- node --env-file-if-exists=.env scripts/with-local-env.mjs --import tsx tests/fixtures/sources/job.ts",
     "job:dispatch": "bash scripts/test-source-offline.sh --db -- node --env-file-if-exists=.env scripts/with-local-env.mjs --import tsx tests/fixtures/reminders/job.ts",
     "build:jobs": "esbuild src/jobs/fetch.ts src/jobs/dispatch.ts src/jobs/migrate.ts --bundle --platform=node --target=node22 --format=cjs --external:pg --external:pino --define:ROZNAMA_LIVE_FETCH=true --outdir=dist/jobs --out-extension:.js=.cjs",

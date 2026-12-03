@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --page: #eef3f0;
   --surface: #fdfefc;
   --danger: #9f2f2a;
@@ -23,25 +23,34 @@
   --text: 'IBM Plex Sans Arabic', Tahoma, 'Segoe UI', sans-serif;
 }
 
+@utility theme-dark-palette {
+  color-scheme: dark;
+  --page: #0a1411;
+  --surface: #101c18;
+  --danger: #f59589;
+  --on-danger: #290a07;
+  --surface-2: #162721;
+  --ink: #e4eee9;
+  --muted: #9db3a9;
+  --line: #2b3d36;
+  --accent: #73d6a2;
+  --on-accent: #0b251b;
+  --deep: #174b3c;
+  --on-deep: #e4eee9;
+  --chip: #1d3a2e;
+  --chip-ink: #bcf0d6;
+  --shade: rgb(0 0 0 / 36%);
+  --scrim: rgb(0 0 0 / 55%);
+  --error: #ffa29c;
+}
+
+:root[data-theme='dark'] {
+  @apply theme-dark-palette;
+}
+
 @media (prefers-color-scheme: dark) {
-  :root {
-    --page: #0a1411;
-    --surface: #101c18;
-    --danger: #f59589;
-    --on-danger: #290a07;
-    --surface-2: #162721;
-    --ink: #e4eee9;
-    --muted: #9db3a9;
-    --line: #2b3d36;
-    --accent: #73d6a2;
-    --on-accent: #0b251b;
-    --deep: #174b3c;
-    --on-deep: #e4eee9;
-    --chip: #1d3a2e;
-    --chip-ink: #bcf0d6;
-    --shade: rgb(0 0 0 / 36%);
-    --scrim: rgb(0 0 0 / 55%);
-    --error: #ffa29c;
+  :root:not([data-theme]) {
+    @apply theme-dark-palette;
   }
 }
 
@@ -881,6 +890,63 @@ button:disabled {
   min-block-size: 44px;
   display: grid;
   place-items: center;
+}
+
+.theme-header-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.onboarding-header > :is(.theme-header-actions, .theme-toggle) {
+  margin-inline-start: auto;
+}
+
+.theme-toggle {
+  display: grid;
+  flex: none;
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  place-items: center;
+  border-radius: 0.625rem;
+  color: var(--chip-ink);
+}
+
+.theme-toggle:hover {
+  background: var(--chip);
+}
+
+.theme-toggle svg {
+  inline-size: 20px;
+  block-size: 20px;
+}
+
+.theme-options {
+  min-inline-size: 0;
+  padding-inline: 1rem;
+  padding-block-end: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+}
+
+.theme-options legend {
+  padding-inline: 0.375rem;
+  font-weight: 600;
+}
+
+.theme-options label {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-block-size: 44px;
+  cursor: pointer;
+}
+
+.theme-options input {
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: var(--accent);
 }
 
 .settings-editor-fields {
