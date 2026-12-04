@@ -21,7 +21,7 @@ Use Node from `.nvmrc` and pnpm from `package.json`. Read the current task brief
 
 ## Data and security
 
-- Use fixtures for local and CI source tests. Only the future production fetch runner can call the official portals.
+- Use fixtures for local and CI source tests. Only the deployed fetch jobs on roznama.bandai.sa can call the official portals.
 - Keep only the publisher fields allowed by D2. Use the legal clause and D3 rules for effective dates.
 - Keep user data, provider credentials, OTPs, push endpoints and keys, and feed URLs out of logs.
 - Use `Asia/Riyadh` for runtime, tests, and jobs. Keep the app and auth origins aligned for each worktree.

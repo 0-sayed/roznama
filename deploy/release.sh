@@ -9,7 +9,7 @@ action=${1:-} root=${2:-} project=${3:-}
 [[ $root == /* && $project =~ ^[a-z0-9][a-z0-9_]{0,61}$ ]] || fail 'Invalid release target.'
 case "$action" in
   apply) [[ $# == 8 ]] || fail 'Invalid release arguments.' ;;
-  job) [[ $# == 4 && $4 =~ ^(backup|dispatch)$ ]] || fail 'Invalid release job.' ;;
+  job) [[ $# == 4 && $4 =~ ^(backup|dispatch|fetch|manual-fetch)$ ]] || fail 'Invalid release job.' ;;
   *) fail 'Invalid release operation.' ;;
 esac
 
@@ -34,9 +34,11 @@ done
 origin=$(jq -er '.origin | select(type=="string")' "$ready" 2>/dev/null) || fail 'Invalid bootstrap record.'
 [[ $origin =~ ^https://[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?(:[0-9]{1,5})?$ ]] ||
   fail 'Invalid release origin.'
-prefix=roznama-staging
-[[ $project != roznama ]] || prefix=roznama
-timers=("$prefix-dispatch.timer" "$prefix-backup.timer")
+if [[ $project == roznama ]]; then
+  timers=(roznama-{dispatch,backup}.timer)
+else
+  timers=(roznama-staging-{dispatch,backup,fetch,manual-fetch}.timer)
+fi
 image_pattern='^ghcr\.io/0-sayed/roznama@sha256:[a-f0-9]{64}$'
 image_is_valid() { [[ $1 =~ $image_pattern ]]; }
 read_record() {
@@ -202,12 +204,10 @@ reconcile() {
   published=$(jq -cS . <<<"${good_record:-null}") || return 1
   expected=$(jq -cS 'del(.timers,.previousGood)' <<<"$saved") || return 1
   saved_prior=$(jq -cS '.previousGood' <<<"$saved") || return 1
-  schedule=$(jq -er --arg dispatch "${timers[0]}" --arg backup "${timers[1]}" '
-    .timers | select(type=="array" and length <= 2 and
-      all(.[]; . == $dispatch or . == $backup)) | .[]?' <<<"$saved") || {
-      [[ $(jq -c '.timers' <<<"$saved") == '[]' ]] || return 1
-      schedule=''
-    }
+  schedule=$(jq -er '
+    .timers | select(type=="array" and length <= ($ARGS.positional | length) and
+      all(.[]; . as $name | any($ARGS.positional[]; . == $name))) | join("\n")
+  ' --args "${timers[@]}" <<<"$saved") || return 1
   image=$saved_image
   if [[ $published == "$expected" && $published != "$saved_prior" ]]; then
     if locally_healthy; then
@@ -259,11 +259,18 @@ if [[ $action == job ]]; then
   image=$previous
   outstanding=$(running_migrations) && [[ -z $outstanding ]] &&
     read_configuration && locally_healthy || fail 'Active release is not ready for jobs.'
-  if [[ $4 == backup ]]; then
-    backup
-  else
-    compose run --rm -T --no-deps dispatch >/dev/null 2>&1 || fail 'Dispatch failed.'
-  fi
+  case "$4" in
+    backup) backup ;;
+    dispatch) compose run --rm -T --no-deps dispatch >/dev/null 2>&1 || fail 'Dispatch failed.' ;;
+    fetch)
+      ROZNAMA_DOCKER_TIMEOUT=55m compose run --rm -T --no-deps fetch --live >/dev/null 2>&1 ||
+        fail 'Scheduled source fetch failed.'
+      ;;
+    manual-fetch)
+      ROZNAMA_DOCKER_TIMEOUT=20m compose run --rm -T --no-deps fetch --live --claim-only >/dev/null 2>&1 ||
+        fail 'Manual source fetch claim failed.'
+      ;;
+  esac
   exit
 fi
 

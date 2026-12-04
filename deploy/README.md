@@ -12,7 +12,7 @@
 | Staging Google OAuth            | Deferred | Use email OTP.                                                                                                     |
 | Staging device                  | Pending  | Record a device notification, permission flow, and calendar subscription.                                          |
 | Independent backup recovery     | Pending  | Verify a copy in B2 and restore from it to a separate database.                                                    |
-| Live sources                    | Pending  | Approve portal access, complete a silent first load, and find zero notification jobs.                              |
+| Live sources                    | Pending  | Complete the silent first load, make sure that it creates zero notification jobs, and enable the source timers.    |
 | Production                      | Pending  | Approve the origin, provision the host account, and set the Environment review gate.                               |
 
 ## First staging deploy
@@ -118,9 +118,13 @@ Compare row counts and migration history. Test the compatible app digest against
 
 ## Source and delivery gates
 
-Dispatch runs every 15 minutes and backups run at 02:15, both in Asia/Riyadh. The first healthy staging release activates those two timers. Set primary and secondary operations contacts. Report only the affected job, time, and failure code.
+The owner approved live source access on roznama.bandai.sa. The host uses the `/opt/roznama-staging` path and the `roznama_staging` project. Set `SOURCE_USER_AGENT` on that host. Pause dispatch during the operator's first `fetch --live --silent` load with the active digest. Make sure that both sources report success in `/admin` and that the silent load creates zero notification jobs.
 
-Keep both source fetch timers disabled. Obtain separate approval for live source access and set the honest source user agent. Pause dispatch while the operator runs `fetch --live --silent` with the active digest. Make sure that both sources report success in `/admin` and that the silent load creates zero notification jobs. Enable source schedules only after approval.
+After the silent load, scheduled fetch runs at 07:30 and 17:30 in Asia/Riyadh. The manual claim job runs every minute and fetches only for a queued request. Dispatch runs every 15 minutes, and backup runs daily at 02:15 in Asia/Riyadh.
+
+Rerun bootstrap at the merged commit to install the timer units on the existing host. After the silent load passes, enable and start both source timers. The first healthy release activates all four timers on a fresh staging install. Later releases restore the timers that were active before the release.
+
+Set primary and secondary operations contacts. Report only the affected job, time, and failure code.
 
 Before the pilot, send a mock forged header through Caddy and make sure that the upstream receives the peer IP. Use synthetic feed values and make sure that those values stay out of access and error logs. If the privacy gate fails, keep the calendar feed out of the pilot.
 

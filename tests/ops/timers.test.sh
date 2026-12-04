@@ -69,12 +69,12 @@ trap 'rm -rf -- "$staging"' EXIT
 source "$root/deploy/bootstrap-staging.sh"
 render_units "$root/deploy" "$staging" /opt/roznama-staging
 systemd-analyze verify "$staging"/*.service "$staging"/*.timer
-for job in dispatch backup; do
-  diff -u <(grep '^OnCalendar=' "$units/roznama-$job.timer") \
-    <(grep '^OnCalendar=' "$staging/roznama-staging-$job.timer")
+for job in dispatch backup fetch manual-fetch; do
+  diff -u <(grep -E '^(OnCalendar|AccuracySec|Persistent)=' "$units/roznama-$job.timer") \
+    <(grep -E '^(OnCalendar|AccuracySec|Persistent)=' "$staging/roznama-staging-$job.timer")
   grep -qx "Unit=roznama-staging-$job.service" "$staging/roznama-staging-$job.timer"
   grep -q "/opt/roznama-staging/deploy/release.sh job /opt/roznama-staging roznama_staging $job$" \
     "$staging/roznama-staging-$job.service"
 done
-[[ $(find "$staging" -type f | wc -l) == 4 ]]
-printf '%s\n' 'Both generated staging timer pairs passed systemd validation.'
+[[ $(find "$staging" -type f | wc -l) == 8 ]]
+printf '%s\n' 'Four generated staging timer pairs passed systemd validation.'

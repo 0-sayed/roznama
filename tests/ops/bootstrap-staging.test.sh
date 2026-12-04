@@ -92,6 +92,18 @@ snapshot
 reject 'Cannot read staging configuration.' write_environment "$admin_email" "$fingerprint"
 preserved
 
+# Rerunning the renderer replaces old local unit text and keeps every job.
+mkdir "$scratch/units"
+printf 'Old fetch unit\n' >"$scratch/units/roznama-staging-fetch.service"
+for _ in 1 2; do
+  render_units "$bootstrap_dir" "$scratch/units" "$root"
+  for job in dispatch backup fetch manual-fetch; do
+    grep -Fxq "Unit=roznama-staging-$job.service" "$scratch/units/roznama-staging-$job.timer"
+    grep -qF "$root/deploy/release.sh job $root roznama_staging $job" "$scratch/units/roznama-staging-$job.service"
+  done
+  [[ $(find "$scratch/units" -type f | wc -l) == 8 ]]
+done
+
 # A failed install leaves the previous tool set intact.
 (
   install() {
@@ -303,4 +315,4 @@ reject '' normalize_key 'ssh-rsa invalid'
 # sudo -l only matches the entry point once it exists, so the account step must follow it.
 steps=$(declare -f main | grep -oE '^ *(install_entrypoint|install_account) ' | tr -d ' ' | paste -sd ' ')
 [[ $steps == 'install_entrypoint install_account' ]]
-printf '%s\n' 'Bootstrap environment, key, port, Caddy detection, preservation, validation and rollback passed.'
+printf '%s\n' 'Bootstrap environment, timer rendering, key, port, Caddy detection, preservation, validation and rollback passed.'

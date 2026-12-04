@@ -41,7 +41,7 @@ open_lock() {
 
 docker_local() {
   # Keep the lock in the controller. A surviving Docker client must not hold it.
-  timeout --kill-after=10s 240s docker --context default "$@" 9>&-
+  timeout --kill-after=10s "${ROZNAMA_DOCKER_TIMEOUT:-240s}" docker --context default "$@" 9>&-
 }
 
 owns_loopback_port() {
