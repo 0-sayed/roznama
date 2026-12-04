@@ -278,7 +278,7 @@ install_caddy() (
 
 render_units() {
   local deploy_tree=$1 destination=$2 deploy_root=$3 name
-  for name in dispatch backup; do
+  for name in dispatch backup fetch manual-fetch; do
     sed "s/roznama-$name.service/roznama-staging-$name.service/g" "$deploy_tree/systemd/roznama-$name.timer" \
       >"$destination/roznama-staging-$name.timer" || return 1
     cat >"$destination/roznama-staging-$name.service" <<UNIT
@@ -536,11 +536,6 @@ main() {
     install -o root -g root -m 0644 "$unit" /etc/systemd/system/
   done
   systemctl daemon-reload
-  for unit in roznama-staging-fetch.timer roznama-staging-manual-fetch.timer; do
-    if [[ $(systemctl show -p LoadState --value "$unit") == loaded ]]; then
-      systemctl disable --now "$unit" >/dev/null
-    fi
-  done
   install_caddy "$bootstrap_dir/Caddyfile.roznama"
   printf '{"origin":"https://roznama.bandai.sa"}\n' | atomic_write "$root/state/bootstrap-ready"
   printf 'Deploy public key: %s\n' "$key"

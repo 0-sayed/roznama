@@ -124,6 +124,10 @@ case "$1 $2" in
         echo stop-web >>"$TRACE"; rm -f "$MOCK/current"
         ;;
       'run --rm -T --no-deps dispatch') echo dispatch >>"$TRACE" ;;
+      'run --rm -T --no-deps fetch --live'|'run --rm -T --no-deps fetch --live --claim-only')
+        printf 'job %s %s %s\n' "${ROZNAMA_DOCKER_TIMEOUT:-default}" "$ROZNAMA_IMAGE" "$*" >>"$TRACE"
+        [[ ! -e $MOCK/fetch-fails ]]
+        ;;
       *) echo "Unexpected compose operation" >&2; exit 74 ;;
     esac ;;
   *) echo "Unexpected docker operation" >&2; exit 74 ;;
@@ -158,8 +162,13 @@ SH
 cat >"$scratch/bin/systemctl" <<'SH'
 #!/bin/bash
 case "$1" in
-  is-active) exit 0 ;;
-  stop|start|enable|disable) printf 'timers %s\n' "$1" >>"$TRACE" ;;
+  is-active) [[ ! -e $MOCK/inactive-$3 ]] ;;
+  stop|start|enable|disable)
+    printf 'timers %s\n' "$*" >>"$TRACE"
+    if [[ $1 == stop && -f $ROOT/state/in-flight.json ]]; then
+      jq -c .timers "$ROOT/state/in-flight.json" >"$MOCK/saved-timers"
+    fi
+    ;;
   *) exit 74 ;;
 esac
 SH
@@ -194,7 +203,9 @@ entry="$repo/deploy/cd-entrypoint.sh"
 [[ -f $release && -f $entry ]] || { echo 'Missing T009 release entry points.' >&2; exit 1; }
 state="$ROOT/state/last-good.json"
 attempt="$ROOT/state/in-flight.json"
+stage_timers=(roznama-staging-{dispatch,backup,fetch,manual-fetch}.timer)
 apply() { bash "$release" apply "$ROOT" "$PROJECT" 13210 "$ORIGIN" "$@"; }
+job() { bash "$release" job "$ROOT" "$PROJECT" "$1"; }
 reject() { if "$@" >"$scratch/rejected" 2>&1; then echo "Expected rejection: $1" >&2; return 1; fi; }
 no_change() { cmp "$scratch/good" "$state"; [[ $(cat "$MOCK/current") == "$1" ]]; }
 
@@ -222,12 +233,18 @@ touch "$MOCK/migrate-fails"
 reject apply "$a" "$ref_a" 10
 [[ -e $MOCK/volume && ! -e $state && ! -e $attempt && ! -e $MOCK/current ]]
 grep -qx stop-web "$TRACE"
+grep -Fxq "timers disable --now ${stage_timers[*]}" "$TRACE" ||
+  { printf '%s\n' 'First release rollback did not disable all four timers.' >&2; exit 1; }
 rm "$MOCK/migrate-fails"
 : >"$TRACE"
 apply "$a" "$ref_a" 10
 [[ $(head -n 1 "$TRACE") == "pull $ref_a" ]]
-awk '/^snapshot$/{snap=NR} /^migrate /{migrate=NR} /^web /{web=NR} /^https$/{https=NR}
-  END {exit !(snap && snap < migrate && migrate < web && web < https)}' "$TRACE"
+awk '/^snapshot$/{snap=NR} /^timers stop /{pause=NR} /^migrate /{migrate=NR}
+  /^web /{web=NR} /^https$/{https=NR} /^timers enable /{enable=NR}
+  END {exit !(snap && snap < pause && pause < migrate && migrate < web && web < https && https < enable)}' "$TRACE"
+grep -Fxq "timers stop ${stage_timers[*]}" "$TRACE"
+grep -Fxq "timers enable --now ${stage_timers[*]:0:2}" "$TRACE"
+if grep -q "^timers enable.*fetch" "$TRACE"; then exit 1; fi
 jq -e --arg id "$a" --arg image "$ref_a" '.sha==$id and .image==$image and .sequence==10 and (.preUpgrade|endswith(".gpg"))' "$state" >/dev/null
 cp "$state" "$scratch/good"
 : >"$TRACE"
@@ -268,7 +285,26 @@ reject apply "$b" "$ref_b" 11
 no_change "$a"
 bash "$release" job "$ROOT" "$PROJECT" backup
 bash "$release" job "$ROOT" "$PROJECT" dispatch
+job fetch
+job manual-fetch
+grep -Fxq "job 12m $ref_a run --rm -T --no-deps fetch --live" "$TRACE"
+grep -Fxq "job 12m $ref_a run --rm -T --no-deps fetch --live --claim-only" "$TRACE"
+touch "$MOCK/fetch-fails"
+reject job fetch
+grep -Fxq 'Scheduled source fetch failed.' "$scratch/rejected"
+reject job manual-fetch
+grep -Fxq 'Manual source fetch claim failed.' "$scratch/rejected"
+rm "$MOCK/fetch-fails"
 rm "$MOCK/tls-outage"
+
+printf '%s\n' "$a" >"$MOCK/loopback-fails"
+: >"$TRACE"
+for name in fetch manual-fetch; do
+  reject job "$name"
+  grep -Fxq 'Active release is not ready for jobs.' "$scratch/rejected"
+done
+if grep -q '^job ' "$TRACE"; then exit 1; fi
+rm "$MOCK/loopback-fails"
 
 touch "$MOCK/interrupted"
 : >"$TRACE"
@@ -287,18 +323,28 @@ rm "$MOCK/cannot-stop"
 : >"$TRACE"
 apply "$b" "$ref_b" 11
 [[ ! -e $MOCK/leftover && $(head -n 1 "$TRACE") == stop-migration ]]
+grep -Fxq "timers stop ${stage_timers[*]}" "$TRACE"
+for unit in "${stage_timers[@]}"; do grep -Fxq "timers start $unit" "$TRACE"; done
+jq -e '. == ["roznama-staging-dispatch.timer","roznama-staging-backup.timer",
+  "roznama-staging-fetch.timer","roznama-staging-manual-fetch.timer"]' "$MOCK/saved-timers" >/dev/null
 jq -e --arg prev "$ref_a" '.previousImage==$prev and .sequence==11' "$state" >/dev/null
 cp "$state" "$scratch/good"
 jq -n --arg image "$ref_c" --arg previous "$ref_b" --arg sha "$c" \
-  '{sha:$sha,image:$image,previousImage:$previous,preUpgrade:null,timers:[]}' >"$attempt"
+  '{sha:$sha,image:$image,previousImage:$previous,preUpgrade:null,
+    timers:["roznama-staging-dispatch.timer","roznama-staging-backup.timer"]}' >"$attempt"
 echo "$c" >"$MOCK/current"
 : >"$TRACE"
-reject bash "$release" job "$ROOT" "$PROJECT" dispatch
+for name in dispatch fetch manual-fetch; do
+  reject job "$name"
+  grep -Fxq 'No settled release for job.' "$scratch/rejected"
+done
 [[ ! -s $TRACE ]]
 apply "$b" "$ref_b" 11
 no_change "$b"
 [[ ! -e $attempt ]]
 grep -qx "web $ref_b" "$TRACE"
+grep -Fxq "timers stop ${stage_timers[*]}" "$TRACE"
+diff -u <(printf 'timers start %s\n' "${stage_timers[@]:0:2}") <(grep '^timers start ' "$TRACE")
 
 # The candidate can lose local readiness after last good is written but before the
 # attempt is cleared. Recovery must restore the original last-good state.
@@ -327,11 +373,12 @@ fi
 # A same-image retry that failed migration still owes the saved timers a restart.
 : >"$TRACE"
 printf '0\n' >"$MOCK/once-loopback-fails"
-touch "$MOCK/migrate-fails"
+touch "$MOCK/migrate-fails" "$MOCK/inactive-roznama-staging-manual-fetch.timer"
 reject apply "$b" "$ref_b" 11
-rm -- "$MOCK/migrate-fails" "$MOCK/once-loopback-fails"
+rm -- "$MOCK/migrate-fails" "$MOCK/once-loopback-fails" "$MOCK/inactive-roznama-staging-manual-fetch.timer"
 no_change "$b"
-[[ ! -e $attempt && $(grep -cx 'timers start' "$TRACE") == 2 ]]
+[[ ! -e $attempt ]]
+diff -u <(printf 'timers start %s\n' "${stage_timers[@]:0:3}") <(grep '^timers start ' "$TRACE")
 
 # A sync error after the last-good rename must leave the running and recorded
 # images in agreement once recovery clears the attempt.
