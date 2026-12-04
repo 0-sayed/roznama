@@ -262,12 +262,13 @@ if [[ $action == job ]]; then
   case "$4" in
     backup) backup ;;
     dispatch) compose run --rm -T --no-deps dispatch >/dev/null 2>&1 || fail 'Dispatch failed.' ;;
+    # Fetch jobs hold the lock, so they finish within the 900s lock wait of other jobs.
     fetch)
-      ROZNAMA_DOCKER_TIMEOUT=55m compose run --rm -T --no-deps fetch --live >/dev/null 2>&1 ||
+      ROZNAMA_DOCKER_TIMEOUT=12m compose run --rm -T --no-deps fetch --live >/dev/null 2>&1 ||
         fail 'Scheduled source fetch failed.'
       ;;
     manual-fetch)
-      ROZNAMA_DOCKER_TIMEOUT=20m compose run --rm -T --no-deps fetch --live --claim-only >/dev/null 2>&1 ||
+      ROZNAMA_DOCKER_TIMEOUT=12m compose run --rm -T --no-deps fetch --live --claim-only >/dev/null 2>&1 ||
         fail 'Manual source fetch claim failed.'
       ;;
   esac
@@ -382,7 +383,8 @@ compose up -d --wait --wait-timeout 90 --no-deps web >/dev/null 2>&1 || fail 'Ca
 locally_healthy && wait_for_readiness "$origin/api/health" "$sha" ||
   fail 'Candidate did not pass loopback and revision-specific HTTPS readiness.'
 if [[ -z $previous && $project != roznama ]]; then
-  timer enable --now "${timers[@]}" || fail 'Cannot activate staging timers.'
+  # Source fetch timers stay off until an operator runs the silent first load.
+  timer enable --now "${timers[@]:0:2}" || fail 'Cannot activate staging timers.'
 else
   restore_timers "${permitted[@]}" || fail 'Cannot resume release timers.'
 fi

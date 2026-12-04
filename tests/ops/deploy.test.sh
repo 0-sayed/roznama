@@ -243,7 +243,8 @@ awk '/^snapshot$/{snap=NR} /^timers stop /{pause=NR} /^migrate /{migrate=NR}
   /^web /{web=NR} /^https$/{https=NR} /^timers enable /{enable=NR}
   END {exit !(snap && snap < pause && pause < migrate && migrate < web && web < https && https < enable)}' "$TRACE"
 grep -Fxq "timers stop ${stage_timers[*]}" "$TRACE"
-grep -Fxq "timers enable --now ${stage_timers[*]}" "$TRACE"
+grep -Fxq "timers enable --now ${stage_timers[*]:0:2}" "$TRACE"
+if grep -q "^timers enable.*fetch" "$TRACE"; then exit 1; fi
 jq -e --arg id "$a" --arg image "$ref_a" '.sha==$id and .image==$image and .sequence==10 and (.preUpgrade|endswith(".gpg"))' "$state" >/dev/null
 cp "$state" "$scratch/good"
 : >"$TRACE"
@@ -286,8 +287,8 @@ bash "$release" job "$ROOT" "$PROJECT" backup
 bash "$release" job "$ROOT" "$PROJECT" dispatch
 job fetch
 job manual-fetch
-grep -Fxq "job 55m $ref_a run --rm -T --no-deps fetch --live" "$TRACE"
-grep -Fxq "job 20m $ref_a run --rm -T --no-deps fetch --live --claim-only" "$TRACE"
+grep -Fxq "job 12m $ref_a run --rm -T --no-deps fetch --live" "$TRACE"
+grep -Fxq "job 12m $ref_a run --rm -T --no-deps fetch --live --claim-only" "$TRACE"
 touch "$MOCK/fetch-fails"
 reject job fetch
 grep -Fxq 'Scheduled source fetch failed.' "$scratch/rejected"

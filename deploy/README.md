@@ -122,7 +122,7 @@ The owner approved live source access on roznama.bandai.sa. The host uses the `/
 
 After the silent load, scheduled fetch runs at 07:30 and 17:30 in Asia/Riyadh. The manual claim job runs every minute and fetches only for a queued request. Dispatch runs every 15 minutes, and backup runs daily at 02:15 in Asia/Riyadh.
 
-Rerun bootstrap at the merged commit to install the timer units on the existing host. After the silent load passes, enable and start both source timers. The first healthy release activates all four timers on a fresh staging install. Later releases restore the timers that were active before the release.
+Rerun bootstrap at the merged commit to install the timer units on the existing host. After the silent load passes, enable and start both source timers. The first healthy release on a fresh install activates only the dispatch and backup timers. A scheduled or manual fetch must finish within 12 minutes, because other jobs and releases wait at most 15 minutes for the deployment lock. Later releases restore the timers that were active before the release.
 
 Set primary and secondary operations contacts. Report only the affected job, time, and failure code.
 
