@@ -19,6 +19,8 @@ it('parses only valid date formats while preserving offset-local days', () => {
   expect(parseGregorian('2026-11-27T00:01:00+03:00', 'detail')).toBe(
     '2026-11-27',
   );
+  expect(parseGregorian('2026-11-27 15:00:00', 'detail')).toBe('2026-11-27');
+  expect(parseGregorian('2026-11-27 25:00:00', 'detail')).toBeNull();
   expect(parseGregorian('26-05-2027 15:00', 'widget')).toBe('2027-05-26');
   expect(parseGregorian('26-05-2027 25:00', 'widget')).toBeNull();
   expect(parseGregorian('٢٩/٠٢/٢٠٢٤', 'dmy')).toBe('2024-02-29');

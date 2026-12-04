@@ -43,6 +43,7 @@ function portal(
     detail?: string;
     rss?: string;
     widget?: string;
+    inForce?: string;
     missingPage?: boolean;
   } = {},
 ) {
@@ -67,7 +68,7 @@ function portal(
       body =
         url.searchParams.get('type') === 'قادمة'
           ? (options.widget ?? fixture('widget-upcoming.json'))
-          : fixture('widget-in-force.json');
+          : (options.inForce ?? fixture('widget-in-force.json'));
     else throw Error('Unmapped fixture');
     return Promise.resolve({
       status: 200,
@@ -334,3 +335,51 @@ it.each([
     });
   },
 );
+
+it('keeps a category-segment permalink from a widget-only row', async () => {
+  const slug = '/decisions-and-regulations/rules-and-regulations/4002499';
+  const upcoming = fixture('widget-upcoming.json')
+    .replace('/decisions-and-regulations/4002491', slug)
+    .replace('4002491', '4002499');
+  const inForce = upcoming
+    .replace(`"permalink": "${slug}"`, '"permalink": null')
+    .replace(/"paginator": "(?:[^"\\]|\\.)*"/, '"paginator": ""');
+  const get = portal({ widget: upcoming, inForce });
+  await readUqn(get, {});
+  expect(
+    get.mock.calls
+      .map(([url]) => url.pathname)
+      .filter((path) => path.endsWith('/4002499')),
+  ).toEqual([slug]);
+});
+
+it('keeps the category-segment link from RSS as the official URL', async () => {
+  const get = portal({
+    rss: fixture('rss.xml').replace(
+      '/decisions-and-regulations/4002491',
+      '/decisions-and-regulations/rules-and-regulations/4002491',
+    ),
+  });
+  const result = await readUqn(get, {});
+  if (!result.complete) throw Error(result.reason);
+  expect(result.items[0]).toMatchObject({
+    externalId: '4002491',
+    officialUrl:
+      'https://www.uqn.gov.sa/decisions-and-regulations/rules-and-regulations/4002491',
+  });
+});
+
+it('lets the live transport request a category-segment detail URL', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('ok'));
+  const get = createPortalGet('uqn', {
+    userAgent: 'Roznama test (fixture@example.test)',
+    fetch,
+    sleep: () => Promise.resolve(),
+  });
+  await get(
+    new URL(
+      'https://www.uqn.gov.sa/decisions-and-regulations/rules-and-regulations/4002491',
+    ),
+  );
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
