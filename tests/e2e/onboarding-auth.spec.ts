@@ -3,7 +3,13 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { onboardingCopy as copy } from '../../src/modules/preferences/onboarding-copy';
 import { captureOnboarding } from './onboarding-evidence';
-import { fixture, issue, submitCode } from './calendar-fixtures';
+import {
+  fixture,
+  issue,
+  signInForCalendar,
+  submitCode,
+} from './calendar-fixtures';
+import { expectRtlIcon } from './rtl-icons';
 
 test.use({ trace: 'off' });
 test.setTimeout(60_000);
@@ -71,6 +77,11 @@ test('a reload resets the code step to email entry without sending another code'
 }) => {
   const address = randomUUID() + '@example.test';
   await page.goto('/sign-in');
+  await expectRtlIcon(
+    page.getByRole('button', { name: copy.signin.sendCode }),
+    'paperPlaneRight',
+    'matrix(-1, 0, 0, 1, 0, 0)',
+  );
   await issue(page, address);
   let resendCount = 0;
   page.on('request', (request) => {
@@ -200,6 +211,48 @@ test('post-sign-in navigation emits no browser errors', async ({
     }
   }
   expect(errors, 'errors during post-sign-in navigation').toEqual([]);
+});
+
+test('dismisses the first signed-in welcome on this device', async ({
+  page,
+  baseURL,
+}) => {
+  if (!baseURL) throw new Error('Missing browser origin');
+  const origin = new URL(baseURL).origin;
+  const address = email();
+  await openSetup(page);
+  await issue(page, address);
+  await submitCode(page, origin, address);
+  await page.getByRole('link', { name: 'افتح روزنامتي' }).click();
+
+  const welcome = page.getByRole('region', {
+    name: 'وش تقدر تسوي في روزنامتك؟',
+  });
+  await expect(welcome.getByRole('listitem')).toHaveCount(3);
+  await expect(
+    welcome.getByRole('link', { name: 'شوف مواعيدك' }),
+  ).toHaveAttribute('href', '#calendar-content');
+  await welcome.getByRole('link', { name: 'اضبط التذكيرات' }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'طريقة التذكير' }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(
+    welcome.getByRole('link', { name: 'اربط تقويمك' }),
+  ).toHaveAttribute('href', '/settings?sheet=subscription');
+  await welcome.getByRole('button', { name: 'إخفاء الترحيب' }).click();
+  await expect(page.locator('#calendar-content')).toBeFocused();
+  await expect(welcome).toHaveCount(0);
+  await page.reload();
+  await expect(welcome).toHaveCount(0);
+
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'تسجيل الخروج' }).click();
+  await expect(page).toHaveURL(origin + '/');
+  await signInForCalendar(page, { baseURL: origin, email: address });
+  await page.getByRole('link', { name: 'افتح روزنامتي' }).click();
+  await expect(page).toHaveURL(/\/calendar$/);
+  await expect(welcome).toHaveCount(0);
 });
 
 test('changes the email and code focus, preserves Back and applies the OTP draft', async ({

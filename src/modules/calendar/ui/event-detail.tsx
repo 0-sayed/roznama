@@ -1,3 +1,4 @@
+import { ArrowUpLeftIcon } from '@phosphor-icons/react/dist/ssr';
 import { OnboardingShell } from '../../preferences/ui/onboarding-shell';
 import { calendarCopy } from '../copy';
 import type { EventDetailView } from '../event-detail';
@@ -9,8 +10,12 @@ export function EventDetail({ detail }: { detail: EventDetailView }) {
       title={calendarCopy.detail.title}
       back="/calendar"
       actions={
-        <a className="onboarding-button" href={detail.official.href}>
+        <a
+          className="onboarding-button onboarding-icon-action"
+          href={detail.official.href}
+        >
           {detail.official.label}
+          <ArrowUpLeftIcon size={18} aria-hidden="true" focusable="false" />
         </a>
       }
     >

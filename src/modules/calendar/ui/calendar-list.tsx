@@ -1,3 +1,4 @@
+import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Day } from '../../sources/types';
@@ -83,19 +84,15 @@ export function CalendarList({
 }
 
 export function CalendarEmpty({ healthy }: { healthy: boolean }) {
-  const { title, lead, widen } = calendarCopy.empty;
+  const { title, lead, staleLead, widen } = calendarCopy.empty;
   return (
     <section className="calendar-empty">
       <span className="calendar-empty-mark" aria-hidden="true">
-        ▦
+        <CalendarBlankIcon size={30} focusable="false" />
       </span>
       <h2>{title}</h2>
-      {healthy && <p className="onboarding-lead">{lead}</p>}
-      <Link
-        href="/build"
-        className="onboarding-button calendar-secondary"
-        prefetch={false}
-      >
+      <p className="onboarding-lead">{healthy ? lead : staleLead}</p>
+      <Link href="/build" className="onboarding-button" prefetch={false}>
         {widen}
       </Link>
     </section>

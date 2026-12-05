@@ -22,8 +22,6 @@ fixed = {
     "POSTGRES_USER": "roznama_staging",
     "ADMIN_EMAIL_ALLOWLIST": email,
     "VAPID_SUBJECT": "mailto:" + email,
-    "GOOGLE_CLIENT_ID": "",
-    "GOOGLE_CLIENT_SECRET": "",
     "ROZNAMA_STATUS_DIR": root + "/status",
     "BACKUP_STATUS_PATH": "/run/roznama/backup/status.json",
     "ROZNAMA_BACKUP_DIR": root + "/backups",
@@ -33,6 +31,7 @@ fixed = {
 }
 secret_keys = ["POSTGRES_PASSWORD", "BETTER_AUTH_SECRET", "CALENDAR_FEED_SECRET"]
 pair = ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"]
+google_pair = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
 mutable = {
     "ROZNAMA_BACKUP_MODE",
     "BACKUP_DESTINATION",
@@ -41,7 +40,7 @@ mutable = {
     "ROZNAMA_IMAGE",
     "SOURCE_USER_AGENT",
 }
-managed = smtp | fixed.keys() | set(secret_keys) | set(pair) | mutable
+managed = smtp | fixed.keys() | set(secret_keys) | set(pair) | set(google_pair) | mutable
 
 
 def require(condition):
@@ -70,6 +69,14 @@ def run():
     require(not values.get("ROZNAMA_IMAGE"))
     require(all(key not in values or values[key] == value for key, value in fixed.items()))
     require(all(key not in values or hex_secret.fullmatch(values[key]) for key in secret_keys))
+    google_id, google_secret = (values.get(key, "") for key in google_pair)
+    require(
+        (not google_id and not google_secret)
+        or (
+            re.fullmatch(r"[0-9]+(-[a-z0-9]+)?\.apps\.googleusercontent\.com", google_id)
+            and re.fullmatch(r"\S+", google_secret)
+        )
+    )
 
     existing = [values[key] for key in secret_keys if key in values]
     require(len(existing) == len(set(existing)))

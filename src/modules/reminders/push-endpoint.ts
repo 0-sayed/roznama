@@ -23,7 +23,8 @@ export function pushEndpoint(input: string) {
   const allowed =
     host === 'fcm.googleapis.com' ||
     host === 'updates.push.services.mozilla.com' ||
-    (host.endsWith('.push.apple.com') &&
+    ((host.endsWith('.push.apple.com') ||
+      host.endsWith('.notify.windows.com')) &&
       /^[a-z0-9-]+(?:\.[a-z0-9-]+)*$/u.test(host));
   if (
     url?.protocol !== 'https:' ||

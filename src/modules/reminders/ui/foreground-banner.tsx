@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
+import { brandAssetUrl } from '../../brand/asset-url';
 import { notificationCopy } from '../copy';
 
 export const installationStorageKey = 'roznama:push-installation';
@@ -117,7 +118,7 @@ export function ForegroundBanner({
         >
           <span className="notification-banner-icon" aria-hidden="true">
             <Image
-              src="/icons/roznama-192.png"
+              src={brandAssetUrl('/icons/roznama-192.png')}
               alt=""
               width="36"
               height="36"

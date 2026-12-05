@@ -25,7 +25,6 @@ export const onboardingCopy = {
     },
     all: 'الكل',
     collapse: 'عرض أقل',
-    helpMark: '؟',
     categoryHelpAria: 'وش يعني {category}؟',
     events: {
       heading: 'الأحداث',
@@ -122,7 +121,7 @@ export const onboardingCopy = {
   signin: {
     title: 'احفظ روزنامتك',
     lead: 'عشان ترجع لاختياراتك وتعدّلها متى ما بغيت، من أي جهاز.',
-    google: 'المتابعة بحساب Google',
+    google: 'المتابعة باستخدام حساب Google',
     or: 'أو',
     email: 'بريدك الإلكتروني',
     emailPlaceholder: 'name@example.com',

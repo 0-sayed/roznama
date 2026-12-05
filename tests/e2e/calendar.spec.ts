@@ -17,6 +17,12 @@ import {
   setCalendarChoices,
   signInForCalendar,
 } from './calendar-fixtures';
+import {
+  contrastRatio,
+  expectEventBadgeContrast,
+  expectSelectionContrast,
+} from './choice-contrast';
+import { expectRtlIcon } from './rtl-icons';
 
 test.use({ trace: 'off', serviceWorkers: 'block' });
 test.setTimeout(60_000);
@@ -440,8 +446,11 @@ for (const scenario of [
         await expect(
           page.getByRole('heading', { name: 'ما فيه أحداث جديدة الحين' }),
         ).toBeVisible();
-        await expect(page.getByText(/روزنامتك شغّالة/)).toHaveCount(
-          scenario === 'empty' ? 1 : 0,
+        const empty = page.locator('.calendar-empty');
+        await expect(empty.locator('p')).toHaveText(
+          scenario === 'empty'
+            ? 'تظهر هنا المواعيد الجديدة حسب اختياراتك.'
+            : 'راجع حالة تحديث المصادر أعلاه.',
         );
         await capture(
           page,
@@ -450,6 +459,15 @@ for (const scenario of [
         );
         const before = await calendarPreferences(email);
         const link = page.getByRole('link', { name: 'وسّع اختياراتك' });
+        if (testInfo.project.name === 'chromium-desktop') {
+          const panel = requiredFixture(await empty.boundingBox());
+          const action = requiredFixture(await link.boundingBox());
+          expect(action.width).toBeLessThan(panel.width);
+          expect(action.x + action.width / 2).toBeCloseTo(
+            panel.x + panel.width / 2,
+            0,
+          );
+        }
         await expect(link).toHaveAttribute('href', '/build');
         await link.click();
         await expect(
@@ -465,7 +483,7 @@ test('matches prototype month controls and detail rows in both themes', async ({
   page,
   baseURL,
 }, testInfo) => {
-  const { records } = await openCalendar(
+  const { records, today } = await openCalendar(
     page,
     requiredFixture(baseURL),
     'populated',
@@ -473,23 +491,61 @@ test('matches prototype month controls and detail rows in both themes', async ({
   const record = requiredFixture(records.knownEffect);
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
+    await page.goto('/calendar');
+    await expectSelectionContrast(
+      page.locator('.calendar-mode a'),
+      colorScheme,
+    );
+    await expectSelectionContrast(
+      page.locator('.calendar-tabs a'),
+      colorScheme,
+    );
+    await expectEventBadgeContrast(
+      page.locator('.calendar-badge'),
+      colorScheme,
+      [
+        'consultation_close',
+        'effective',
+        'publication',
+        'consultation_open',
+        'reminder',
+      ],
+      testInfo,
+    );
     await page.goto('/calendar?view=month');
+    await expectSelectionContrast(
+      page.locator('.calendar-mode a'),
+      colorScheme,
+    );
     const previous = page.getByRole('link', {
       name: 'الشهر السابق',
       exact: true,
     });
     const next = page.getByRole('link', { name: 'الشهر الجاي', exact: true });
-    for (const [control, direction] of [
-      [previous, 'M9 5l7 7-7 7'],
-      [next, 'M15 5l-7 7 7 7'],
-    ] as const) {
-      const icon = control.locator('svg');
-      await expect(icon).toHaveAttribute('aria-hidden', 'true');
-      await expect(icon).toHaveCSS('transform', 'none');
-      await expect(icon.locator('path')).toHaveAttribute('d', direction);
-    }
+    await expectRtlIcon(previous, 'caretRight');
+    await expectRtlIcon(next, 'caretLeft');
     const day = page.locator('[data-cell-day]:not([data-selected])').first();
     await expect(day).toHaveCSS('border-top-width', '0px');
+    const agenda = page.locator(`section[data-day="${today}"]`);
+    const marker = dayCell(page, today)
+      .locator('.calendar-cell-dots span')
+      .first();
+    const deadlineBadge = agenda
+      .locator('[data-badge="consultation_close"]')
+      .first();
+    await expect(marker).toHaveCSS(
+      'background-color',
+      await deadlineBadge.evaluate((badge) => getComputedStyle(badge).color),
+    );
+    const markerColors = await marker.evaluate((dot) => {
+      const cell = dot.closest('[data-selected]');
+      if (!cell) throw new Error('Missing selected calendar cell');
+      return [
+        getComputedStyle(dot).backgroundColor,
+        getComputedStyle(cell).backgroundColor,
+      ] as const;
+    });
+    expect(contrastRatio(...markerColors)).toBeGreaterThanOrEqual(3);
     await capture(page, testInfo, 'month-' + colorScheme);
     await page.keyboard.press('Tab');
     await previous.focus();
@@ -501,6 +557,12 @@ test('matches prototype month controls and detail rows in both themes', async ({
     await expect(
       page.getByRole('heading', { name: record.title }),
     ).toBeVisible();
+    await expectEventBadgeContrast(
+      page.locator('.calendar-badge'),
+      colorScheme,
+      ['effective'],
+      testInfo,
+    );
     const card = page.locator('.calendar-detail-rows');
     await expect(card).toHaveCSS('border-inline-start-width', '1px');
     await expect(card).toHaveCSS('border-radius', '16px');
@@ -522,6 +584,48 @@ test('matches prototype month controls and detail rows in both themes', async ({
     await back.focus();
     await expectKeyboardFocus(back);
   }
+});
+
+test('shows the next matching deadline above the phone month grid', async ({
+  page,
+  baseURL,
+}) => {
+  const { records } = await openCalendar(
+    page,
+    requiredFixture(baseURL),
+    'populated',
+  );
+  const pastDay = requiredFixture(records.tooOld).day;
+  const next = requiredFixture(records.sameDayClose);
+  const path =
+    '/calendar?view=month&month=' + pastDay.slice(0, 7) + '&day=' + pastDay;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path);
+  const deadline = page.getByRole('region', { name: 'الموعد القادم' });
+  await expect(deadline.getByRole('link')).toContainText(next.title);
+  await expect(deadline.locator('time')).toHaveAttribute('datetime', next.day);
+  const above = requiredFixture(await deadline.boundingBox());
+  expect(above.y + above.height).toBeLessThanOrEqual(
+    requiredFixture(await page.getByRole('grid').boundingBox()).y,
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(deadline).toBeHidden();
+  expect(
+    requiredFixture(await page.getByRole('main').boundingBox()).width,
+  ).toBeGreaterThanOrEqual(880);
+  await page.goto('/settings');
+  expect(
+    requiredFixture(await page.getByRole('main').boundingBox()).width,
+  ).toBeGreaterThanOrEqual(880);
+
+  await setCalendarChoices(email, {
+    ...browserCalendarChoices(),
+    events: ['publish'],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(path);
+  await expect(page.getByRole('grid')).toBeVisible();
+  await expect(deadline).toHaveCount(0);
 });
 
 test('month view uses Riyadh defaults, dates and the selected agenda', async ({
@@ -635,9 +739,11 @@ test('detail shows legal evidence, consultation actions and stable calendar link
   expect(align.edgeGap).toBeLessThan(2);
   expect(align.direction).toBe('ltr');
   await expect(page.getByText(/180/)).toBeVisible();
-  await expect(
-    page.getByRole('link', { name: 'اقرأ النص الرسمي في أم القرى' }),
-  ).toHaveAttribute('href', unknown.url);
+  const official = page.getByRole('link', {
+    name: 'اقرأ النص الرسمي في أم القرى',
+  });
+  await expect(official).toHaveAttribute('href', unknown.url);
+  await expectRtlIcon(official, 'arrowUpLeft');
   await capture(page, testInfo, 'detail-unknown');
   const direct = await context.newPage();
   const response = await direct.goto(stableLink);

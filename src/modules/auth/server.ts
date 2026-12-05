@@ -90,7 +90,7 @@ export function getRoznamaAuth() {
       clientId: google.GOOGLE_CLIENT_ID,
       clientSecret: google.GOOGLE_CLIENT_SECRET,
     },
-    sendLoginCode: smtp && createSmtpTransport(smtp),
+    sendLoginCode: smtp && createSmtpTransport(smtp, env.appOrigin),
   });
   return runtime;
 }

@@ -3,12 +3,36 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { onboardingCopy as copy } from '../../src/modules/preferences/onboarding-copy';
 import { landingCopy } from '../../src/modules/landing/copy';
 import { captureOnboarding } from './onboarding-evidence';
-import { expectUncheckedChoiceContrast } from './choice-contrast';
+import {
+  expectBuilderChoiceContrast,
+  expectSelectionContrast,
+} from './choice-contrast';
+import { expectRtlIcon } from './rtl-icons';
 
-test('unchecked choices meet 3:1 on /build', async ({ page }, info) => {
+test('choice states and focus meet contrast requirements on /build', async ({
+  page,
+}, info) => {
   await page.goto('/build');
-  await expectUncheckedChoiceContrast(page, info);
+  await expectBuilderChoiceContrast(page, info);
 });
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`reminder chips show both selection states in ${scheme}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto('/reminders');
+    const chips = page.locator('.onboarding-chip');
+    await expectSelectionContrast(chips, scheme, true);
+    const chip = chips.first();
+    await expect(chip).toHaveAttribute('aria-pressed', 'false');
+    await chip.focus();
+    await expect(chip).toHaveCSS('outline-style', 'solid');
+    await chip.press('Space');
+    await expect(chip).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip.locator('svg')).toBeVisible();
+  });
+}
 
 async function activateWithKeyboard(page: Page, target: Locator) {
   await expect(target).toBeVisible();
@@ -29,6 +53,11 @@ test('reaches sign-in from home using only the keyboard', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: copy.builder.title }),
   ).toBeVisible();
+  await expect(
+    page
+      .locator('.onboarding-header')
+      .getByRole('img', { name: 'روزنامة الأنظمة' }),
+  ).toBeVisible();
   await activateWithKeyboard(
     page,
     page.getByRole('button', { name: copy.builder.next }),
@@ -46,6 +75,19 @@ test('reaches sign-in from home using only the keyboard', async ({ page }) => {
   await expect(page).toHaveURL(/\/sign-in\?intent=setup$/);
 });
 
+test('the right-facing builder back icon keeps its keyboard destination', async ({
+  page,
+}) => {
+  await page.goto('/build');
+  const back = page.getByRole('link', { name: copy.backAria });
+  await expect(back).toHaveAttribute('href', '/');
+  await expectRtlIcon(back, 'caretRight');
+  await activateWithKeyboard(page, back);
+  await expect(
+    page.getByRole('heading', { name: copy.home.title }),
+  ).toBeVisible();
+});
+
 test('builds anonymous choices and opens every approved help sheet', async ({
   page,
   context,
@@ -57,9 +99,9 @@ test('builds anonymous choices and opens every approved help sheet', async ({
   await expect(page.getByText(landingCopy.hero.lead)).toBeVisible();
   const install = page
     .locator('details')
-    .filter({ hasText: landingCopy.faq.install.question });
+    .filter({ hasText: 'كيف أثبّت روزنامة؟' });
   await expect(install.locator('summary')).toBeVisible();
-  await expect(install.getByText(landingCopy.faq.install.hint)).toBeHidden();
+  await expect(install.locator('ol')).toBeHidden();
   await expect(
     page.getByRole('banner').getByRole('link', { name: 'تسجيل الدخول' }),
   ).toHaveAttribute('href', '/sign-in');
@@ -94,7 +136,16 @@ test('builds anonymous choices and opens every approved help sheet', async ({
   );
   await captureOnboarding(page, info, 'builder');
 
-  await gazette.getByRole('button', { name: 'عرض الكل (10)' }).click();
+  await expectRtlIcon(
+    gazette.getByRole('button', { name: copy.builder.gazette.helpAria }),
+    'question',
+  );
+  const more = gazette.getByRole('button', { name: 'عرض الكل (10)' });
+  await expectRtlIcon(more, 'caretDown');
+  await more.click();
+  const less = gazette.getByRole('button', { name: copy.builder.collapse });
+  await expect(less).toHaveAttribute('aria-expanded', 'true');
+  await expectRtlIcon(less, 'caretUp');
   await sectors.getByRole('button', { name: 'عرض الكل (19)' }).click();
   await expect(gazette.locator('button[aria-pressed]')).toHaveCount(11);
   await expect(sectors.locator('button[aria-pressed]')).toHaveCount(20);

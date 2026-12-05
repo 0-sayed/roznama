@@ -1,8 +1,7 @@
 import { z } from 'zod';
+import { isAppleMobile, isStandalone } from '../../pwa/platform';
+import { registerServiceWorker } from '../../pwa/ui/service-worker';
 import { installationStorageKey } from './foreground-banner';
-
-type AppleWindow = Window & { pushManager?: PushManager };
-type AppleNavigator = Navigator & { standalone?: boolean };
 
 export interface PreparedPush {
   manager: PushManager;
@@ -12,29 +11,34 @@ export interface PreparedPush {
 
 export function pushDevice() {
   return {
-    iphone: /\biPhone\b/u.test(navigator.userAgent),
-    standalone:
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (navigator as AppleNavigator).standalone === true,
+    ios: isAppleMobile(navigator),
+    standalone: isStandalone(),
+    supported:
+      window.isSecureContext &&
+      Boolean(navigator.serviceWorker) &&
+      typeof window.PushManager === 'function' &&
+      typeof window.Notification === 'function',
   };
 }
 
 export function pushPermission(): NotificationPermission {
-  return 'Notification' in window ? Notification.permission : 'denied';
+  return typeof window.Notification === 'function'
+    ? window.Notification.permission
+    : 'denied';
 }
 
 export async function preparePush(
   publicKey: string,
 ): Promise<PreparedPush | null> {
-  const { iphone, standalone } = pushDevice();
-  if (!iphone || !standalone || !('Notification' in window)) return null;
-  const registration =
-    'serviceWorker' in navigator
-      ? await navigator.serviceWorker.register('/sw.js', { scope: '/' })
-      : undefined;
-  const manager =
-    (window as AppleWindow).pushManager ?? registration?.pushManager;
-  if (!manager) return null;
+  const { ios, standalone, supported } = pushDevice();
+  if (!supported || (ios && !standalone)) return null;
+  const registration = await registerServiceWorker();
+  if (!registration) return null;
+  const activeRegistration = registration.active
+    ? registration
+    : await navigator.serviceWorker.ready;
+  if (!('pushManager' in activeRegistration)) return null;
+  const manager = activeRegistration.pushManager;
   const padded =
     publicKey.replaceAll('-', '+').replaceAll('_', '/') +
     '='.repeat((4 - (publicKey.length % 4)) % 4);

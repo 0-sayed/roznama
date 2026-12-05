@@ -41,7 +41,20 @@ it('accepts supported HTTPS endpoints and rejects private locations and lookalik
       endpoint: 'https://web.push.apple.com/a?b=c',
     }).endpoint,
   ).toBe('https://web.push.apple.com/a?b=c');
+  expect(
+    parsePushSubscription({
+      ...input,
+      endpoint: 'https://wns2-par.notify.windows.com/push?token=fixture',
+    }).endpoint,
+  ).toBe('https://wns2-par.notify.windows.com/push?token=fixture');
   for (const endpoint of [
+    'https://notify.windows.com/push',
+    'https://lookalikenotify.windows.com/push',
+    'https://wns.notify.windows.com.example.test/push',
+    'http://wns.notify.windows.com/push',
+    'https://u@wns.notify.windows.com/push',
+    'https://wns.notify.windows.com:8443/push',
+    'https://wns.notify.windows.com/push#fragment',
     'http://web.push.apple.com/a',
     'https://192.168.1.1/a',
     'https://localhost/a',

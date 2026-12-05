@@ -45,7 +45,7 @@ self.addEventListener('push', (event) => {
         tag: custom && typeof record.tag === 'string' ? record.tag : undefined,
         lang: 'ar',
         dir: 'rtl',
-        icon: '/icons/roznama-192.png',
+        icon: '/icons/roznama-192.png?v=t010',
         data: { navigate },
       },
     ),

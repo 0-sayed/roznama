@@ -1,7 +1,12 @@
+import { SignInIcon } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
+import { Wordmark } from '../brand/wordmark';
+import { LegalLinks } from '../legal/legal-links';
+import { InstallFaq, InstallHeaderButton } from '../pwa/ui/install-provider';
 import { ThemeToggle } from '../theme/controls';
 import { landingCopy as copy } from './copy';
 import { DeletionNotice } from './deletion-notice';
+import { FaqItem } from './faq-item';
 import { LandingPreview } from './landing-preview';
 
 function SignInLink() {
@@ -24,27 +29,19 @@ export function LandingView() {
   return (
     <div className="landing">
       <header className="landing-bar">
-        <div className="onboarding-brand">
-          <span className="onboarding-mark">
-            <svg
-              viewBox="0 0 24 24"
-              data-testid="landing-brand-mark"
-              aria-hidden="true"
-              focusable="false"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            >
-              <rect x="3.5" y="5.5" width="17" height="15" rx="3" />
-              <path d="M8 3.5v4m8-4v4M4 10h16m-12 4h2m4 0h2m-8 3h2m4 0h2" />
-            </svg>
-          </span>
-          {copy.hero.brand}
-        </div>
-        <div className="theme-header-actions">
-          <SignInLink />
+        <Wordmark />
+        <div className="header-actions">
+          <Link
+            className="header-action header-sign-in"
+            href="/sign-in"
+            prefetch={false}
+            aria-label={copy.signIn}
+          >
+            <SignInIcon size={20} aria-hidden="true" focusable="false" />
+            <span>{copy.signIn}</span>
+          </Link>
           <ThemeToggle />
+          <InstallHeaderButton />
         </div>
       </header>
       <main className="landing-main">
@@ -70,21 +67,21 @@ export function LandingView() {
               </div>
             ))}
           </div>
-        </section>
-        <section
-          className="landing-section landing-trust"
-          aria-labelledby="landing-trust"
-        >
-          <h2 id="landing-trust">{copy.trust.title}</h2>
-          <p>{copy.trust.note}</p>
-          <p>{copy.trust.body}</p>
+          <div className="landing-trust">
+            <h3>{copy.trust.title}</h3>
+            <p>{copy.trust.note}</p>
+          </div>
         </section>
         <section className="landing-section" aria-labelledby="landing-channels">
           <h2 id="landing-channels">{copy.channels.title}</h2>
           <div className="landing-channels">
             {Object.entries(copy.channels.items).map(
               ([key, { title, body }]) => (
-                <article key={key} className="landing-channel">
+                <article
+                  key={key}
+                  className="landing-channel"
+                  data-channel={key}
+                >
                   <h3>{title}</h3>
                   <p>{body}</p>
                 </article>
@@ -92,36 +89,14 @@ export function LandingView() {
             )}
           </div>
         </section>
-        <section
-          className="landing-section landing-reading"
-          aria-labelledby="landing-steps"
-        >
-          <h2 id="landing-steps">{copy.steps.title}</h2>
-          <ol className="landing-steps">
-            {copy.steps.items.map(([title, body]) => (
-              <li key={title}>
-                <h3>{title}</h3>
-                <p>{body}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-        <section
-          className="landing-section landing-reading"
-          aria-labelledby="landing-faq"
-        >
+        <section className="landing-section" aria-labelledby="landing-faq">
           <h2 id="landing-faq">{copy.faq.title}</h2>
           {copy.faq.items.map(([question, answer]) => (
-            <details key={question} className="landing-faq">
-              <summary>{question}</summary>
+            <FaqItem key={question} question={question}>
               <p>{answer}</p>
-            </details>
+            </FaqItem>
           ))}
-          <details className="landing-faq">
-            <summary>{copy.faq.install.question}</summary>
-            <p>{copy.faq.install.hint}</p>
-            <p>{copy.faq.install.steps}</p>
-          </details>
+          <InstallFaq title="كيف أثبّت روزنامة؟" />
         </section>
         <section className="landing-closing" aria-labelledby="landing-closing">
           <h2 id="landing-closing">{copy.closing.title}</h2>
@@ -129,8 +104,9 @@ export function LandingView() {
         </section>
       </main>
       <footer className="landing-bar landing-footer">
-        <span>{copy.footer.brand}</span>
+        <Wordmark />
         <SignInLink />
+        <LegalLinks />
       </footer>
     </div>
   );

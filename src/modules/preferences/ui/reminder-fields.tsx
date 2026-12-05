@@ -2,6 +2,7 @@
 
 import { closeLeadTimes, effectLeadTimes, type Choices } from '../choices';
 import { leadTimeLabel, onboardingCopy as copy } from '../onboarding-copy';
+import { ChoiceChip } from './choice-chip';
 
 function LeadTimes<Days extends number>({
   id,
@@ -23,11 +24,9 @@ function LeadTimes<Days extends number>({
       </div>
       <div className="onboarding-chips">
         {values.map((value) => (
-          <button
-            type="button"
-            className="onboarding-chip"
+          <ChoiceChip
             key={value}
-            aria-pressed={selected.includes(value)}
+            selected={selected.includes(value)}
             onClick={() => {
               onChange(
                 selected.includes(value)
@@ -37,7 +36,7 @@ function LeadTimes<Days extends number>({
             }}
           >
             {leadTimeLabel(value, id === 'close')}
-          </button>
+          </ChoiceChip>
         ))}
       </div>
     </section>

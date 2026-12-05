@@ -80,6 +80,7 @@ const t005Evidence =
   process.env.ROZNAMA_T005_EVIDENCE === '/tmp/roznama-t005-evidence';
 const appLogPath = join(runtime, 'app.log');
 const google = createGoogleFixture();
+const googleEnabled = process.env.ROZNAMA_TEST_GOOGLE_DISABLED !== '1';
 let smtp;
 let control;
 let manifestCreated = false;
@@ -227,8 +228,8 @@ try {
         VAPID_SUBJECT: 'mailto:fixture@example.test',
         VAPID_PUBLIC_KEY: vapidPublicKey,
         VAPID_PRIVATE_KEY: vapidPrivateKey.toString('base64url'),
-        GOOGLE_CLIENT_ID: googleFixtureClientId,
-        GOOGLE_CLIENT_SECRET: 'fixture-google-secret',
+        GOOGLE_CLIENT_ID: googleEnabled ? googleFixtureClientId : '',
+        GOOGLE_CLIENT_SECRET: googleEnabled ? 'fixture-google-secret' : '',
         SMTP_HOST: '127.0.0.1',
         SMTP_PORT: String(smtp.port),
         SMTP_USER: 'fixture',

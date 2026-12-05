@@ -6,9 +6,11 @@ import { setupCopy, notificationCopy } from '../../src/modules/reminders/copy';
 import { requiredFixture } from '../fixtures/calendar/seed';
 import {
   pushCalls,
+  setPushPermission,
   simulatePush,
   simulatedAcceptance,
   simulatedInstallation,
+  workerRegistrations,
 } from '../fixtures/reminders/browser';
 import { detectNotifications } from '../fixtures/reminders/detector.mjs';
 import {
@@ -23,6 +25,97 @@ import {
 
 const storageKey = 'roznama:push-installation';
 const settingsNote = 'تقدر تغيّر طريقة التذكير من الإعدادات متى ما بغيت.';
+
+for (const scenario of [
+  {
+    name: 'desktop tab',
+    project: 'chromium',
+    installed: false,
+    offered: true,
+    recovery: 'desktop',
+  },
+  {
+    name: 'Android tab',
+    project: 'chromium',
+    device: 'android',
+    installed: false,
+    offered: true,
+    recovery: 'android',
+  },
+  {
+    name: 'iPadOS tab',
+    project: 'webkit',
+    device: 'ipad',
+    installed: false,
+    offered: false,
+  },
+  {
+    name: 'installed iPadOS',
+    project: 'webkit',
+    device: 'ipad',
+    installed: true,
+    offered: true,
+  },
+  {
+    name: 'missing PushManager',
+    project: 'chromium',
+    installed: false,
+    supported: false,
+    offered: false,
+  },
+] as const) {
+  test(`${scenario.name} registers the worker and gates push on capabilities`, async ({
+    page,
+    baseURL,
+    browserName,
+  }) => {
+    test.skip(browserName !== scenario.project);
+    const origin = requiredFixture(baseURL);
+    const email = randomUUID() + '@example.test';
+    await blockExternalBrowserRequests(page.context(), origin);
+    try {
+      const recovery = 'recovery' in scenario ? scenario.recovery : undefined;
+      await simulatePush(page, { ...scenario, allow: !recovery });
+      await page.goto('/');
+      await expect.poll(() => workerRegistrations(page)).toEqual(['/sw.js']);
+      await signInForCalendar(page, { baseURL: origin, email });
+      await expect(
+        page.getByRole('heading', { name: setupCopy.title }),
+      ).toBeVisible();
+      const action = page.getByRole('button', { name: setupCopy.enable });
+      expect(await pushCalls(page)).toBe(0);
+      if (scenario.offered) {
+        await expect(
+          page.getByText(notificationCopy.beforePrompt),
+        ).toBeVisible();
+        if (recovery) {
+          await action.click();
+          await expect(
+            page.getByText(notificationCopy.permissionHelp[recovery]),
+          ).toBeVisible();
+          await expect(action).toHaveCount(0);
+          await expect(
+            page.getByRole('button', { name: setupCopy.email }),
+          ).toBeVisible();
+          await setPushPermission(page, 'granted');
+          await expect(action).toBeVisible();
+          expect(await pushCalls(page)).toBe(1);
+        }
+        await action.click();
+        await expect(page.getByText(notificationCopy.enabled)).toBeVisible();
+        expect(await pushCalls(page)).toBe(recovery ? 2 : 1);
+        expect((await calendarPreferences(email))?.channel).toBe('push');
+      } else {
+        await expect(action).toHaveCount(0);
+        await expect(
+          page.getByRole('button', { name: setupCopy.email }),
+        ).toBeVisible();
+      }
+    } finally {
+      await removeCalendarUser(email);
+    }
+  });
+}
 async function capture(page: Page, name: string) {
   if (process.env.ROZNAMA_T004_EVIDENCE === '/tmp/roznama-t004-evidence') {
     await page.screenshot({
@@ -98,7 +191,9 @@ test('iPhone Safari tab and denied permission leave email and calendar entry', a
   try {
     await simulatePush(page, { installed: false, allow: false });
     await signInForCalendar(page, { baseURL: origin, email });
-    await expect(page.getByText(setupCopy.installTip)).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'ثبّت التطبيق' }),
+    ).toBeVisible();
     await expect
       .soft(page.getByText(settingsNote, { exact: true }))
       .toBeVisible();
@@ -118,6 +213,9 @@ test('iPhone Safari tab and denied permission leave email and calendar entry', a
     await allow.click();
     expect(await pushCalls(denied)).toBe(1);
     await expect(denied.getByText(notificationCopy.denied)).toBeVisible();
+    await expect(
+      denied.getByText(notificationCopy.permissionHelp.ios),
+    ).toBeVisible();
     await expect
       .soft(denied.getByText(settingsNote, { exact: true }))
       .toBeVisible();
@@ -261,7 +359,9 @@ test('setup reading order', async ({ page, baseURL }) => {
     const setup = page.getByRole('region', { name: setupCopy.sectionLabel });
     const heading = page.getByRole('heading', { name: 'اختيارات روزنامتك' });
     await expect(setup.getByText(setupCopy.lead)).toBeVisible();
-    await expect(setup.getByText(setupCopy.installTip)).toBeVisible();
+    await expect(
+      setup.getByRole('region', { name: 'ثبّت التطبيق' }),
+    ).toBeVisible();
     await expect(
       setup.getByRole('link', { name: setupCopy.open }),
     ).toBeVisible();

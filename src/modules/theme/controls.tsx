@@ -1,5 +1,6 @@
 'use client';
 
+import { MonitorIcon, MoonIcon, SunIcon } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { themeCopy as copy } from './copy';
@@ -8,10 +9,9 @@ import { themeColors, themeCookie, themeMedia, type Theme } from './preference';
 const themeChoices = ['system', 'light', 'dark'] as const;
 const nextTheme = { system: 'light', light: 'dark', dark: 'system' } as const;
 const icon = {
-  system: 'M3 4h18v13H3zM8 21h8m-4-4v4',
-  light:
-    'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10Z',
-  dark: 'M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z',
+  system: MonitorIcon,
+  light: SunIcon,
+  dark: MoonIcon,
 };
 
 const ThemeContext = createContext<{
@@ -63,28 +63,18 @@ function useTheme() {
 export function ThemeToggle() {
   const { theme, choose } = useTheme();
   const label = `${copy.title}، ${copy.choices[theme]}`;
+  const Icon = icon[theme];
   return (
     <button
       type="button"
-      className="theme-toggle"
+      className="header-action header-action-icon"
       aria-label={label}
       title={label}
       onClick={() => {
         choose(nextTheme[theme]);
       }}
     >
-      <svg
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        focusable="false"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d={icon[theme]} />
-      </svg>
+      <Icon size={20} aria-hidden="true" focusable="false" />
     </button>
   );
 }

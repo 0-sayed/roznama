@@ -1,10 +1,12 @@
 'use client';
 
+import { PaperPlaneRightIcon } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { z } from 'zod';
 import { onboardingCopy as copy } from '../../preferences/onboarding-copy';
 import { OnboardingShell } from '../../preferences/ui/onboarding-shell';
+import { SignInLegalNotice } from '../../legal/legal-links';
 import { emailAddress } from '../identity';
 
 const labels = copy.signin;
@@ -32,7 +34,7 @@ export function SignInForm({
 }) {
   const router = useRouter();
   const [step, setStep] = useState<'choose' | 'code'>('choose');
-  const [email, setEmail] = useState('');
+  const [previousEmail, setPreviousEmail] = useState('');
   const [sentTo, setSentTo] = useState('');
   const [otp, setOtp] = useState('');
   const [error, setError] = useState(failed ? genericFailure : '');
@@ -83,6 +85,7 @@ export function SignInForm({
   async function send(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
+    const email = emailInput.current?.value ?? '';
     const normalized = emailAddress.safeParse(email);
     if (!normalized.success) {
       setError(labels.emailError);
@@ -98,6 +101,7 @@ export function SignInForm({
       url.searchParams.delete('status');
       url.searchParams.set('step', 'code');
       window.history.pushState(null, '', url);
+      setPreviousEmail(email);
       setSentTo(normalized.data);
       setOtp('');
       setStep('code');
@@ -142,12 +146,20 @@ export function SignInForm({
       actions={
         emailEnabled && (
           <button
-            className="onboarding-button"
+            className="onboarding-button onboarding-icon-action"
             type="submit"
             form={choosing ? 'email-form' : 'otp-form'}
             disabled={busy}
           >
             {choosing ? labels.sendCode : labels.submitCode}
+            {choosing && (
+              <PaperPlaneRightIcon
+                className="send-icon"
+                size={18}
+                aria-hidden="true"
+                focusable="false"
+              />
+            )}
           </button>
         )
       }
@@ -157,14 +169,33 @@ export function SignInForm({
         <>
           {googleEnabled && (
             <button
-              className="onboarding-secondary"
+              className="google-sign-in"
               type="button"
               disabled={busy}
               onClick={() => {
                 void google();
               }}
             >
-              {labels.google}
+              {/* Four-color mark from Google's official HTML button configurator. */}
+              <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+                <path
+                  fill="#EA4335"
+                  d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                />
+                <path
+                  fill="#4285F4"
+                  d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                />
+              </svg>
+              <span>{labels.google}</span>
             </button>
           )}
           {googleEnabled && emailEnabled && (
@@ -183,15 +214,12 @@ export function SignInForm({
               <input
                 id="email-address"
                 ref={emailInput}
-                value={email}
+                defaultValue={previousEmail}
                 type="email"
                 dir="ltr"
                 inputMode="email"
                 autoComplete="email"
                 placeholder={labels.emailPlaceholder}
-                onChange={(event) => {
-                  setEmail(event.target.value);
-                }}
               />
               <p className="onboarding-small">{labels.emailNote}</p>
             </form>
@@ -249,6 +277,7 @@ export function SignInForm({
           {error}
         </p>
       )}
+      <SignInLegalNotice />
     </OnboardingShell>
   );
 }

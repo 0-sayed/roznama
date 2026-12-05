@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import deck from '../../planning/context/design/copy-deck.json';
 import { requiredFixture } from '../fixtures/calendar/seed';
+import { contrastRatio } from './choice-contrast';
 import {
   blockExternalBrowserRequests,
   removeCalendarUser,
@@ -19,10 +20,15 @@ const name = {
 async function expectPalette(page: Page, scheme: 'light' | 'dark') {
   const [background, chrome] =
     scheme === 'light'
-      ? ['rgb(238, 243, 240)', '#eef3f0']
-      : ['rgb(10, 20, 17)', '#0a1411'];
+      ? ['rgb(247, 245, 239)', '#F7F5EF']
+      : ['rgb(16, 24, 32)', '#101820'];
   await expect(page.locator('html')).toHaveCSS('color-scheme', scheme);
   await expect(page.locator('body')).toHaveCSS('background-color', background);
+  const [text, surface] = await page.locator('body').evaluate((body) => {
+    const { color, backgroundColor } = getComputedStyle(body);
+    return [color, backgroundColor] as const;
+  });
+  expect(contrastRatio(text, surface)).toBeGreaterThanOrEqual(4.5);
   await expect
     .poll(() =>
       page.locator('meta[name="theme-color"]').evaluateAll((tags) =>

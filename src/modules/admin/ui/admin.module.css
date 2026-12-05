@@ -75,7 +75,7 @@
   border: 1px solid var(--line);
   border-radius: 0.65rem;
   color: var(--ink);
-  background: var(--surface-2);
+  background: var(--surface);
   cursor: pointer;
 }
 

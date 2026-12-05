@@ -31,3 +31,11 @@ it('uses the exact production iPhone setup hint', () => {
     'على الآيفون: افتح الرابط في Safari، ثم أضفه للشاشة الرئيسية عشان توصلك الإشعارات.',
   );
 });
+
+it('uses the Arabic Google branding label in the sign-in form and copy deck', () => {
+  const deck = JSON.parse(
+    readFileSync('planning/context/design/copy-deck.json', 'utf8'),
+  );
+  expect(onboardingCopy.signin.google).toBe('المتابعة باستخدام حساب Google');
+  expect(deck.signin.google).toBe(onboardingCopy.signin.google);
+});

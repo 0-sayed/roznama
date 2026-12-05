@@ -9,6 +9,7 @@ import {
   writeDraftState,
 } from '@/modules/preferences/ui/draft-state';
 import { ReminderFields } from '@/modules/preferences/ui/reminder-fields';
+import { InstallCard } from '@/modules/pwa/ui/install-provider';
 
 export default function RemindersOnboarding() {
   const router = useRouter();
@@ -56,6 +57,7 @@ export default function RemindersOnboarding() {
       <p className="onboarding-lead">{copy.reminders.lead}</p>
       <ReminderFields choices={choices} onChange={writeDraftState} />
       <p className="onboarding-note">{copy.reminders.note}</p>
+      <InstallCard />
     </OnboardingShell>
   );
 }

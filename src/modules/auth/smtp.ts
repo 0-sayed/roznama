@@ -3,6 +3,7 @@ import type { Socket } from 'node:net';
 import type { optionalAuthProvider } from '../../server/env/schema';
 import { emailAddress } from './identity';
 import type { LoginCodeTransport } from './email-otp';
+import { renderLoginCodeEmail } from './login-code-email';
 
 export type SmtpEnv = NonNullable<
   ReturnType<typeof optionalAuthProvider<'email'>>
@@ -37,14 +38,16 @@ export function createSmtpRelay(env: SmtpEnv, connection?: Socket) {
   return { transport, from };
 }
 
-export function createSmtpTransport(env: SmtpEnv): LoginCodeTransport {
+export function createSmtpTransport(
+  env: SmtpEnv,
+  appOrigin: string,
+): LoginCodeTransport {
   const { transport, from } = createSmtpRelay(env);
   return async ({ email, otp }) => {
     await transport.sendMail({
       from,
       to: email,
-      subject: 'رمز الدخول إلى روزنامة الأنظمة',
-      text: 'رمز الدخول: ' + otp,
+      ...renderLoginCodeEmail(otp, appOrigin),
     });
   };
 }

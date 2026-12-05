@@ -24,6 +24,16 @@ test('Arabic bootstrap shell and metadata', async ({
     'href',
     '/manifest.webmanifest',
   );
+  await expect(
+    page.locator('link[rel="icon"][type="image/svg+xml"]'),
+  ).toHaveAttribute('href', '/icons/roznama.svg?v=t010');
+  const icoLink = page.locator('link[rel="icon"][type="image/x-icon"]');
+  await expect(icoLink).toHaveAttribute('href', '/favicon.ico?v=t010');
+  await expect(icoLink).toHaveAttribute('sizes', '16x16 32x32 48x48');
+  await expect(page.locator('link[rel="apple-touch-icon"]')).toHaveAttribute(
+    'href',
+    '/icons/apple-touch-icon.png?v=t010',
+  );
 
   const manifest = await request.get('/manifest.webmanifest');
   expect(manifest.status()).toBe(200);
@@ -35,16 +45,58 @@ test('Arabic bootstrap shell and metadata', async ({
     start_url: '/',
     scope: '/',
     display: 'standalone',
+    theme_color: '#F7F5EF',
+    background_color: '#F7F5EF',
     icons: [
-      { src: '/icons/roznama-192.png', sizes: '192x192', type: 'image/png' },
-      { src: '/icons/roznama-512.png', sizes: '512x512', type: 'image/png' },
+      {
+        src: '/icons/roznama-192.png?v=t010',
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: '/icons/roznama-512.png?v=t010',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: '/icons/roznama-maskable-512.png?v=t010',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+      {
+        src: '/icons/roznama-monochrome.svg?v=t010',
+        sizes: 'any',
+        type: 'image/svg+xml',
+        purpose: 'monochrome',
+      },
     ],
   });
-  for (const size of [192, 512]) {
-    const icon = await request.get('/icons/roznama-' + String(size) + '.png');
+  for (const [filename, contentType] of [
+    ['roznama-192.png', /^image\/png$/],
+    ['roznama-512.png', /^image\/png$/],
+    ['roznama-maskable-512.png', /^image\/png$/],
+    ['apple-touch-icon.png', /^image\/png$/],
+    ['favicon.ico', /^image\/(x-icon|vnd\.microsoft\.icon)$/],
+    ['favicon.svg', /^image\/svg\+xml$/],
+    ['roznama.svg', /^image\/svg\+xml$/],
+    ['roznama-monochrome.svg', /^image\/svg\+xml$/],
+  ] as const) {
+    const icon = await request.get('/icons/' + filename + '?v=t010');
     expect(icon.status()).toBe(200);
-    expect(icon.headers()['content-type']).toBe('image/png');
+    expect(icon.headers()['content-type']?.split(';')[0]).toMatch(contentType);
   }
+  const rootIcon = await request.get('/favicon.ico');
+  expect(rootIcon.status()).toBe(200);
+  expect(rootIcon.headers()['content-type']).toBe('image/x-icon');
+  const versionedIcon = await request.get('/favicon.ico?v=t010');
+  expect(versionedIcon.status()).toBe(200);
+  expect(await versionedIcon.body()).toEqual(await rootIcon.body());
+  const faviconSvg = await request.get('/icons/favicon.svg?v=t010');
+  const roznamaSvg = await request.get('/icons/roznama.svg?v=t010');
+  expect(await faviconSvg.body()).toEqual(await roznamaSvg.body());
 
   const worker = await request.get('/sw.js');
   expect(worker.status()).toBe(200);

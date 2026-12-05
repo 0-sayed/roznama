@@ -1,3 +1,4 @@
+import { GearIcon } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -13,6 +14,7 @@ import {
   hasFilteredEvents,
   readCalendarOwner,
   readFilteredEvents,
+  readNextCalendarDeadline,
 } from '@/modules/calendar/repository';
 import {
   CalendarEmpty,
@@ -24,9 +26,11 @@ import {
 } from '@/modules/calendar/ui/calendar-status';
 import { CalendarMonth } from '@/modules/calendar/ui/calendar-month';
 import {
+  EventCard,
   toCalendarCard,
   type CalendarCard,
 } from '@/modules/calendar/ui/event-card';
+import { WelcomeCards } from '@/modules/calendar/ui/welcome-cards';
 import { calendarDates } from '@/modules/calendar/dates';
 import { calendarMonthHref, readCalendarView } from '@/modules/calendar/view';
 import { ForegroundBanner } from '@/modules/reminders/ui/foreground-banner';
@@ -59,7 +63,7 @@ export default async function CalendarPage({
   const tab = view.mode === 'list' ? view.tab : 'upcoming';
   const window =
     view.mode === 'month' ? view.window : tab === 'recent' ? recent : upcoming;
-  const [events, firstOther, secondOther, health, reminders] =
+  const [events, firstOther, secondOther, health, reminders, nextDeadline] =
     await Promise.all([
       readFilteredEvents(db, owner, window),
       hasFilteredEvents(
@@ -74,6 +78,7 @@ export default async function CalendarPage({
         now,
         window: tab === 'recent' ? upcoming : window,
       }),
+      month ? readNextCalendarDeadline(db, owner, today) : null,
     ]);
   const entries: TimelineEntry[] = [
     ...events.map((event) => ({ kind: 'event' as const, event })),
@@ -110,33 +115,55 @@ export default async function CalendarPage({
       }
     }
     contents = (
-      <CalendarMonth
-        today={today}
-        month={view.month}
-        days={days}
-        initialDay={view.selectedDay}
-        focusOnMount={params.day === view.selectedDay}
-      />
+      <>
+        {nextDeadline && (
+          <section
+            className="calendar-next-deadline"
+            aria-labelledby="next-deadline-title"
+          >
+            <div>
+              <h2 id="next-deadline-title">الموعد القادم</h2>
+              <time dateTime={nextDeadline.day}>
+                {calendarDates(nextDeadline.day, today).gregorian}
+              </time>
+            </div>
+            <EventCard
+              card={toCalendarCard({ kind: 'event', event: nextDeadline })}
+            />
+          </section>
+        )}
+        <CalendarMonth
+          today={today}
+          month={view.month}
+          days={days}
+          initialDay={view.selectedDay}
+          focusOnMount={params.day === view.selectedDay}
+        />
+      </>
     );
   }
   return (
     <OnboardingShell
       title={copy.title}
+      layout="calendar"
       headerAction={
-        <div className="theme-header-actions">
+        <>
           <ThemeToggle />
           <Link
             href="/settings"
             prefetch={false}
-            className="settings-gear"
+            className="header-action header-action-icon"
             aria-label={copy.settingsAria}
           >
-            <span aria-hidden="true">⚙</span>
+            <GearIcon size={20} aria-hidden="true" focusable="false" />
           </Link>
-        </div>
+        </>
       }
     >
-      <div className="calendar">
+      <WelcomeCards
+        feedAvailable={Boolean(process.env.CALENDAR_FEED_SECRET?.trim())}
+      />
+      <div className="calendar" id="calendar-content" tabIndex={-1}>
         {owner.channel === 'push' && (
           <ForegroundBanner after={now.toISOString()} push />
         )}

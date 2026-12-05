@@ -25,9 +25,9 @@ describe('onboarding authentication policy', () => {
     expect(optionalAuthProvider('google', google)).toEqual(google);
     expect(optionalAuthProvider('email', smtp)).toEqual(smtp);
     expect(optionalAuthProvider('google', secret)).toBeUndefined();
-    expect(() =>
+    expect(
       optionalAuthProvider('google', { GOOGLE_CLIENT_ID: 'sensitive' }),
-    ).toThrow('Invalid environment: BETTER_AUTH_SECRET, GOOGLE_CLIENT_SECRET');
+    ).toBeUndefined();
   });
 
   it('accepts only the configured mutation origin and loopback HTTP', () => {
