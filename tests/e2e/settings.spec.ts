@@ -983,4 +983,21 @@ test('keeps Settings open and allows retry when sign-out fails', async ({
   ).toBeVisible();
   await expect(page).toHaveURL(origin + '/settings');
   await expect(signOut).toBeEnabled();
+
+  await page.unroute(endpoint);
+  await page.route(origin + '/', (route) =>
+    route.fulfill({ status: 503, body: 'unavailable' }),
+  );
+  const retried = page.waitForRequest(
+    (value) => value.url() === endpoint && value.method() === 'POST',
+  );
+  await signOut.click();
+  await retried;
+  await expect(page).toHaveURL(origin + '/');
+  await expect(page.getByText('unavailable')).toBeVisible();
+  expect(
+    (await page.context().cookies(origin)).filter(({ name }) =>
+      name.endsWith('better-auth.session_token'),
+    ),
+  ).toHaveLength(0);
 });

@@ -113,10 +113,11 @@ export function SettingsView({
       const response = await fetch('/api/auth/sign-out', {
         method: 'POST',
         credentials: 'same-origin',
-        redirect: 'follow',
+        redirect: 'manual',
         body,
       });
-      if (!response.ok || !response.redirected)
+      // The server's 303 is the success signal; the home page status is not.
+      if (response.type !== 'opaqueredirect')
         throw new Error('Sign-out failed');
       window.location.assign('/');
     } catch {
