@@ -5,9 +5,10 @@ import { renderLoginCodeEmail } from '../../src/modules/auth/login-code-email';
 import { createSmtpTransport } from '../../src/modules/auth/smtp';
 
 const otp = '019247';
+const appOrigin = 'https://staging.example.test:8443';
 
 test('delivers the Arabic code as one LTR string and on its own text line', () => {
-  const { subject, text, html } = renderLoginCodeEmail(otp);
+  const { subject, text, html } = renderLoginCodeEmail(otp, appOrigin);
   const $ = load(html);
   expect(subject).toBe('رمز دخول روزنامة الأنظمة');
   expect($('html').attr('lang')).toBe('ar');
@@ -30,17 +31,17 @@ test('delivers the Arabic code as one LTR string and on its own text line', () =
 
 test('escapes all HTML metacharacters in the interpolated code', () => {
   const input = `<b>&"'</b>`;
-  const $ = load(renderLoginCodeEmail(input).html);
+  const $ = load(renderLoginCodeEmail(input, appOrigin).html);
   const code = $('code');
   expect(code.text()).toBe(input);
   expect(code.children()).toHaveLength(0);
-  expect(renderLoginCodeEmail(input).html).toContain(
+  expect(renderLoginCodeEmail(input, appOrigin).html).toContain(
     '&lt;b&gt;&amp;&quot;&#39;&lt;/b&gt;',
   );
 });
 
 test('keeps the brand, code, expiry, and security note styled without head CSS', () => {
-  const { html } = renderLoginCodeEmail(otp);
+  const { html } = renderLoginCodeEmail(otp, appOrigin);
   expect(html).toContain('<!--[if mso]>');
   expect(html).toContain('@media (prefers-color-scheme: dark)');
   expect(html).toMatch(/\.brass-rule\s*\{\s*background-color: #f4be72/i);
@@ -66,22 +67,20 @@ test('keeps the brand, code, expiry, and security note styled without head CSS',
   expect($('.mail-footer').text()).toContain('متابعة الأنظمة السعودية');
 });
 
-test('contains only the brand image and official link, and stays below 100 KB', () => {
-  const { html, text } = renderLoginCodeEmail(otp);
+test('uses the app origin for the only image and link, and stays below 100 KB', () => {
+  const { html, text } = renderLoginCodeEmail(otp, appOrigin);
   const $ = load(html);
   expect($('img').attr('alt')).toBe('روزنامة الأنظمة');
   expect($('img').attr('width')).toBe('180');
   expect($('img').attr('height')).toBe('96');
   expect($('[src], [srcset], [background], [href]').get()).toHaveLength(2);
   expect($('img').attr('src')).toBe(
-    'https://roznama.bandai.sa/brand/roznama-wordmark-light@2x.png?v=t010',
+    `${appOrigin}/brand/roznama-wordmark-light@2x.png?v=t010`,
   );
-  for (const image of $('img').get()) {
-    expect($(image).attr('src')).toMatch(
-      /^https:\/\/roznama\.bandai\.sa\/(?:brand|icons)\//u,
-    );
-  }
-  expect($('a').attr('href')).toBe('https://roznama.bandai.sa');
+  expect($('a').attr('href')).toBe(appOrigin);
+  expect($('a').text()).toBe('staging.example.test:8443');
+  expect(text.split('\n').at(-1)).toBe(appOrigin);
+  expect(html + text).not.toContain('roznama.bandai.sa');
   expect($('script, iframe, link, object, embed')).toHaveLength(0);
   expect(html).not.toMatch(/@import|url\s*\(|\son\w+=/i);
   expect(Buffer.byteLength(html + text)).toBeLessThan(100_000);
@@ -96,18 +95,25 @@ test('sends multipart alternatives through the existing SMTP envelope', async ()
   const send = vi.spyOn(relay, 'sendMail');
   createRelay.mockReturnValue(relay);
   try {
-    await createSmtpTransport({
-      SMTP_HOST: '127.0.0.1',
-      SMTP_PORT: '465',
-      SMTP_USER: 'fixture',
-      SMTP_PASSWORD: 'fixture',
-      SMTP_FROM: 'Roznama <no-reply@example.test>',
-      BETTER_AUTH_SECRET: 'fixture',
-    })({ email: 'reader@example.test', otp });
+    await createSmtpTransport(
+      {
+        SMTP_HOST: '127.0.0.1',
+        SMTP_PORT: '465',
+        SMTP_USER: 'fixture',
+        SMTP_PASSWORD: 'fixture',
+        SMTP_FROM: 'Roznama <no-reply@example.test>',
+        BETTER_AUTH_SECRET: 'fixture',
+      },
+      appOrigin,
+    )({ email: 'reader@example.test', otp });
     expect(send).toHaveBeenCalledExactlyOnceWith({
       from: { name: 'Roznama', address: 'no-reply@example.test' },
       to: 'reader@example.test',
-      ...renderLoginCodeEmail(otp),
+      ...renderLoginCodeEmail(otp, appOrigin),
+    });
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      text: expect.stringContaining(appOrigin),
+      html: expect.stringContaining(`${appOrigin}/brand/`),
     });
     const result = await send.mock.results[0]?.value;
     const wire = String(result.message);

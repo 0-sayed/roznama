@@ -38,13 +38,16 @@ export function createSmtpRelay(env: SmtpEnv, connection?: Socket) {
   return { transport, from };
 }
 
-export function createSmtpTransport(env: SmtpEnv): LoginCodeTransport {
+export function createSmtpTransport(
+  env: SmtpEnv,
+  appOrigin: string,
+): LoginCodeTransport {
   const { transport, from } = createSmtpRelay(env);
   return async ({ email, otp }) => {
     await transport.sendMail({
       from,
       to: email,
-      ...renderLoginCodeEmail(otp),
+      ...renderLoginCodeEmail(otp, appOrigin),
     });
   };
 }

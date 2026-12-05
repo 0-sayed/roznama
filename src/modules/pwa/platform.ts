@@ -22,6 +22,11 @@ export function detectInstallPlatform(device: Device): InstallPlatform | null {
   const { userAgent } = device;
   if (/(?:WhatsApp|Instagram|FBAN|FBAV|FB_IAB)/iu.test(userAgent))
     return 'external';
+  if (
+    /\bAndroid\b/u.test(userAgent) &&
+    /; wv\)|\bVersion\/\d+(?:\.\d+)+\s+Chrome\//u.test(userAgent)
+  )
+    return 'external';
   if (isAppleMobile(device)) {
     return /\bVersion\/.*\bSafari\//u.test(userAgent) ? 'ios' : 'external';
   }

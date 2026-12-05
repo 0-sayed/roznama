@@ -4,13 +4,32 @@ import { installBootstrap } from '../../src/modules/pwa/install-bootstrap';
 import { detectInstallPlatform } from '../../src/modules/pwa/platform';
 
 const safari = 'Mozilla/5.0 Version/26.0 Mobile Safari/605.1.15';
+const android = 'Mozilla/5.0 (Linux; Android 14; Pixel 8';
+const chrome = 'Chrome/131.0.0.0 Mobile Safari/537.36';
 
 describe('install platform', () => {
   it.each([
     ['iPhone ' + safari, 'iPhone', 5, 'ios'],
     [safari, 'MacIntel', 5, 'ios'],
     [safari, 'MacIntel', 0, null],
-    ['Android Chrome/131.0', 'Linux armv8l', 5, 'chromium'],
+    [
+      `${android}) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome}`,
+      'Linux armv8l',
+      5,
+      'chromium',
+    ],
+    [
+      `${android}; wv) AppleWebKit/537.36 (KHTML, like Gecko) ${chrome}`,
+      'Linux armv8l',
+      5,
+      'external',
+    ],
+    [
+      `${android}) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 ${chrome}`,
+      'Linux armv8l',
+      5,
+      'external',
+    ],
     ['Windows Chrome/131.0 Edg/131.0', 'Win32', 0, 'chromium'],
     ['Android Chrome/131.0 WhatsApp/2.0', 'Linux', 5, 'external'],
     ['iPhone ' + safari + ' Instagram', 'iPhone', 5, 'external'],

@@ -9,7 +9,12 @@ function escapeHtml(value: string) {
     .replaceAll("'", '&#39;');
 }
 
-export function renderLoginCodeEmail(otp: string) {
+export function renderLoginCodeEmail(otp: string, appOrigin: string) {
+  const origin = new URL(appOrigin);
+  const logoUrl = new URL(
+    brandAssetUrl('/brand/roznama-wordmark-light@2x.png'),
+    origin,
+  );
   const subject = 'رمز دخول روزنامة الأنظمة';
   const preheaderPadding = '\u00a0\u200c'.repeat(32);
   const arabicFont =
@@ -25,7 +30,7 @@ ${otp}
 إذا لم تطلب هذا الرمز، فتجاهل هذه الرسالة.
 لن نطلب منك رمز الدخول عبر الهاتف.
 
-https://roznama.bandai.sa`;
+${origin.origin}`;
 
   const html = `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -68,7 +73,7 @@ https://roznama.bandai.sa`;
           <table role="presentation" dir="rtl" class="mail-card" width="100%" bgcolor="#fdfcf8" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:544px;background-color:#fdfcf8;border:1px solid #e3dfd3;border-radius:20px;">
             <tr>
               <td align="center" class="mail-masthead mail-inset" bgcolor="#183b59" style="padding:16px 24px;background-color:#183b59;border-radius:19px 19px 0 0;">
-                <img src="https://roznama.bandai.sa${brandAssetUrl('/brand/roznama-wordmark-light@2x.png')}" width="180" height="96" alt="روزنامة الأنظمة" style="display:block;width:180px;height:96px;margin:auto;color:#ffffff;font-size:16px;">
+                <img src="${escapeHtml(logoUrl.href)}" width="180" height="96" alt="روزنامة الأنظمة" style="display:block;width:180px;height:96px;margin:auto;color:#ffffff;font-size:16px;">
                 <p class="mail-wordmark" style="margin:4px 0 0;color:#ffffff;font-size:14px;line-height:22px;">روزنامة الأنظمة</p>
               </td>
             </tr>
@@ -121,7 +126,7 @@ https://roznama.bandai.sa`;
             <tr>
               <td align="center" style="padding-top:19px;font-size:13px;line-height:22px;">
                 <p class="mail-muted" style="margin:0;color:#51606c;"><strong style="font-weight:700;">روزنامة الأنظمة</strong> · متابعة الأنظمة السعودية</p>
-                <p dir="ltr" style="margin:2px 0 0;font-family:${codeFont};"><a class="mail-muted" href="https://roznama.bandai.sa" style="color:#51606c;text-decoration:underline;">roznama.bandai.sa</a></p>
+                <p dir="ltr" style="margin:2px 0 0;font-family:${codeFont};"><a class="mail-muted" href="${escapeHtml(origin.origin)}" style="color:#51606c;text-decoration:underline;">${escapeHtml(origin.host)}</a></p>
               </td>
             </tr>
           </table>

@@ -38,7 +38,7 @@ Deployment, indexing, official source ingestion changes, auth changes, and calen
 
 ## Requirement IDs
 
-R1, R4, R7–R14, R31–R32. The T010 owner decisions extend D11–D13 for installation, push support, wide layouts, and Google Calendar.
+R1, R4, R7–R14, R31–R32. The T010 owner brief extends push support and wide layouts. D22 amends D11 for in-app browser install guidance. D23 amends D13 for Google Calendar subscriptions. See the [owner decisions](../../context/decisions.md).
 
 ## Sources
 
@@ -53,16 +53,20 @@ Own the shared interface, landing, onboarding, calendar, Settings, push setup an
 - Run [the T010 evidence spec](../../../tests/e2e/t010-evidence.spec.ts) with `T010_EVIDENCE_DIR=/tmp/roznama-t010-evidence`. It captures Chromium at 1440 × 900 and iPhone WebKit at 390 × 844 in both themes. It saves screenshots under `screens/` and Chromium Impeccable reports under `detector/`.
 - Capture the landing, builder and help, Chrome and Safari install help, welcome, month view, Settings and feed, and notification permission before the prompt and after denial. Use an inert calendar feed URL.
 - Record fixture results for RTL navigation, install states and snooze, push capabilities and permission recovery, Google Calendar and feed rotation, responsive layouts, and welcome dismissal. Record WCAG AA contrast measurements in the existing browser checks.
-- Record real-device install and push smoke results for iOS Safari, Android Chrome, and Windows Edge. Track native behavior separately from browser emulation.
 
 ### Measured results
 
-- TODO (orchestrator) Record validation, license, integration, and browser results, including contrast ratios and any skips.
-- TODO (orchestrator) Record screenshot and detector counts, review findings, and list native install and push smoke results or missing device coverage.
+- `pnpm validate` passed with 210 unit tests. `pnpm licenses:check` and all 87 integration tests passed.
+- Playwright reported 183 passed and 29 skipped across `chromium-desktop` and `iphone-webkit`.
+- The T010 evidence spec passed all four cases and captured 40 screenshots.
+
+### Accepted device coverage gap
+
+The owner verifies native installation and push after deployment on physical devices with Android Chrome, iOS Safari, and Windows Edge. CI covers browser fixtures and emulation.
 
 ## Blockers
 
-Real-device evidence requires access to the devices listed above.
+None for local completion.
 
 ## Done definition
 

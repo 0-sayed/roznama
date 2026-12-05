@@ -62,6 +62,8 @@ Use the reviewed bootstrap again to change the root-owned tooling. Keep applicat
 
 To enable Google sign-in, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the staging environment file. Register `https://roznama.bandai.sa/api/auth/callback/google` as the OAuth redirect URI. Use the Google web client ID ending in `.apps.googleusercontent.com` and a secret without whitespace. Bootstrap preserves the pair on reruns. Leave both values empty or absent to use email OTP alone.
 
+After you save `/opt/roznama-staging/.env`, run the next staging release through GitHub Actions to recreate the `web` container. Make sure that the staging sign-in page offers Google after the release passes its readiness checks.
+
 ## Application releases
 
 - A successful main push CI run publishes its exact commit to `ghcr.io/0-sayed/roznama` for Linux amd64. The publish job records the SHA and digest in its summary.

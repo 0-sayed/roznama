@@ -73,7 +73,7 @@ def run():
     require(
         (not google_id and not google_secret)
         or (
-            re.fullmatch(r"[0-9]+-[a-z0-9]+\.apps\.googleusercontent\.com", google_id)
+            re.fullmatch(r"[0-9]+(-[a-z0-9]+)?\.apps\.googleusercontent\.com", google_id)
             and re.fullmatch(r"\S+", google_secret)
         )
     )
