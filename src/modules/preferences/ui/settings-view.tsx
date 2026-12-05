@@ -1,23 +1,27 @@
 'use client';
 
+import { PaperPlaneRightIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { InstallCard } from '../../pwa/ui/install-provider';
 import type { Channel } from '../../reminders/contracts';
+import { LegalLinks } from '../../legal/legal-links';
 import { notificationCopy, setupCopy } from '../../reminders/copy';
 import { installationStorageKey } from '../../reminders/ui/foreground-banner';
 import {
-  preparePush,
   pushDevice,
   pushPermission,
   registerPushSubscription,
   saveNotificationChannel,
   sendInstallationTest,
-  type PreparedPush,
 } from '../../reminders/ui/notification-client';
+import { PushPermissionNote } from '../../reminders/ui/push-permission-note';
 import {
+  canStartPush,
   matchesApplicationKey,
   subscribeFromTap,
 } from '../../reminders/ui/setup-policy';
+import { usePushSetup } from '../../reminders/ui/use-push-setup';
 import { consultationSectors, gazetteCategories } from '../../sources/taxonomy';
 import { ThemeOptions, ThemeToggle } from '../../theme/controls';
 import type { Choices, SourceGroup } from '../choices';
@@ -78,32 +82,16 @@ export function SettingsView({
   emailAvailable: boolean;
   remindersSaved: boolean;
   feedAvailable: boolean;
-  initialSheet?: 'subscription' | 'delete';
+  initialSheet?: 'channel' | 'subscription' | 'delete';
 }) {
   const [channel, setChannel] = useState(savedChannel);
   const [sheet, setSheet] = useState<
     'channel' | 'subscription' | 'delete' | null
   >(initialSheet ?? null);
-  const [prepared, setPrepared] = useState<PreparedPush | null>();
+  const { access, prepared, forgetExisting } = usePushSetup(publicVapidKey);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [sheetFeedback, setSheetFeedback] = useState('');
-
-  useEffect(() => {
-    if (!publicVapidKey) return;
-    let active = true;
-    void preparePush(publicVapidKey).then(
-      (ready) => {
-        if (active) setPrepared(ready);
-      },
-      () => {
-        if (active) setPrepared(null);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [publicVapidKey]);
 
   async function choose(next: Channel) {
     if (busy) return;
@@ -112,6 +100,12 @@ export function SettingsView({
     try {
       if (next === 'push') {
         if (!prepared) throw new Error('Push unavailable');
+        const state = {
+          ...pushDevice(),
+          permission: pushPermission(),
+          ready: true,
+        };
+        if (!canStartPush(state)) return;
         if (
           prepared.existing &&
           !matchesApplicationKey(
@@ -121,12 +115,12 @@ export function SettingsView({
         ) {
           if (!(await prepared.existing.unsubscribe()))
             throw new Error('Subscription unavailable');
-          setPrepared({ ...prepared, existing: null });
-          setSheetFeedback(notificationCopy.denied);
+          forgetExisting();
+          setSheetFeedback(notificationCopy.unavailable);
           return;
         }
         const request = subscribeFromTap(
-          { ...pushDevice(), permission: pushPermission(), ready: true },
+          state,
           prepared.manager,
           prepared.key,
           prepared.existing,
@@ -139,11 +133,12 @@ export function SettingsView({
         setFeedback(next === 'email' ? setupCopy.emailToast : '');
       }
       setChannel(next);
-      setSheet(null);
+      changeSheet(null);
     } catch {
-      setSheetFeedback(
-        next === 'push' ? notificationCopy.denied : setupCopy.emailUnavailable,
-      );
+      if (next !== 'push') setSheetFeedback(setupCopy.emailUnavailable);
+      else if (pushPermission() !== 'denied') {
+        setSheetFeedback(notificationCopy.unavailable);
+      }
     } finally {
       setBusy(false);
     }
@@ -166,7 +161,7 @@ export function SettingsView({
     }
   }
 
-  function changeSheet(next: 'subscription' | 'delete' | null) {
+  function changeSheet(next: 'channel' | 'subscription' | 'delete' | null) {
     const url = new URL(window.location.href);
     if (next) url.searchParams.set('sheet', next);
     else url.searchParams.delete('sheet');
@@ -203,17 +198,24 @@ export function SettingsView({
   return (
     <OnboardingShell
       title={copy.title}
+      layout="settings"
       back="/calendar"
       headerAction={<ThemeToggle />}
       actions={
         <>
           {channel === 'push' && (
             <button
-              className="onboarding-secondary"
+              className="onboarding-secondary onboarding-icon-action"
               disabled={busy}
               onClick={() => void testPush()}
             >
               {notificationCopy.test}
+              <PaperPlaneRightIcon
+                className="send-icon"
+                size={18}
+                aria-hidden="true"
+                focusable="false"
+              />
             </button>
           )}
           {feedAvailable && (
@@ -237,66 +239,71 @@ export function SettingsView({
         </>
       }
     >
-      <div className="settings-rows">
-        {rows.map(({ name, value, href }) => (
-          <div className="settings-row" key={name}>
+      <div className="settings-overview">
+        <div className="settings-rows">
+          {rows.map(({ name, value, href }) => (
+            <div className="settings-row" key={name}>
+              <div className="settings-row-label">
+                <span>{name}</span>
+                <Link
+                  href={href}
+                  prefetch={false}
+                  aria-label={`${copy.edit} ${name}`}
+                >
+                  {copy.edit}
+                </Link>
+              </div>
+              <div>{value}</div>
+            </div>
+          ))}
+        </div>
+        <div className="settings-rows">
+          <div className="settings-row">
             <div className="settings-row-label">
-              <span>{name}</span>
-              <Link
-                href={href}
-                prefetch={false}
-                aria-label={`${copy.edit} ${name}`}
+              <span>{copy.labels.channel}</span>
+              <button
+                aria-label={`${copy.edit} ${copy.labels.channel}`}
+                onClick={() => {
+                  setSheetFeedback('');
+                  changeSheet('channel');
+                }}
               >
                 {copy.edit}
-              </Link>
+              </button>
             </div>
-            <div>{value}</div>
+            <div>{copy.channels[channel]}</div>
           </div>
-        ))}
-      </div>
-      <div className="settings-rows">
-        <div className="settings-row">
-          <div className="settings-row-label">
-            <span>{copy.labels.channel}</span>
-            <button
-              aria-label={`${copy.edit} ${copy.labels.channel}`}
-              onClick={() => {
-                setSheetFeedback('');
-                setSheet('channel');
+          <div className="settings-row">
+            <div className="settings-row-label">{copy.labels.account}</div>
+            <div dir="ltr" className="settings-account">
+              {email}
+            </div>
+            <form
+              action="/api/auth/sign-out"
+              method="post"
+              onSubmit={({ currentTarget }) => {
+                const field =
+                  currentTarget.elements.namedItem('installationId');
+                if (!(field instanceof HTMLInputElement)) return;
+                try {
+                  field.value =
+                    localStorage.getItem(installationStorageKey) ?? '';
+                } catch {
+                  field.value = '';
+                }
               }}
             >
-              {copy.edit}
-            </button>
+              <input type="hidden" name="installationId" />
+              <button type="submit" className="onboarding-secondary">
+                {copy.signOut}
+              </button>
+            </form>
           </div>
-          <div>{copy.channels[channel]}</div>
-        </div>
-        <div className="settings-row">
-          <div className="settings-row-label">{copy.labels.account}</div>
-          <div dir="ltr" className="settings-account">
-            {email}
-          </div>
-          <form
-            action="/api/auth/sign-out"
-            method="post"
-            onSubmit={({ currentTarget }) => {
-              const field = currentTarget.elements.namedItem('installationId');
-              if (!(field instanceof HTMLInputElement)) return;
-              try {
-                field.value =
-                  localStorage.getItem(installationStorageKey) ?? '';
-              } catch {
-                field.value = '';
-              }
-            }}
-          >
-            <input type="hidden" name="installationId" />
-            <button type="submit" className="onboarding-secondary">
-              {copy.signOut}
-            </button>
-          </form>
         </div>
       </div>
       <ThemeOptions />
+      <InstallCard />
+      <LegalLinks />
       <p className="onboarding-note">{copy.immediateNote}</p>
       {(feedback || remindersSaved) && (
         <p role="status" className="onboarding-note">
@@ -321,9 +328,12 @@ export function SettingsView({
         <SettingsDialog
           title={copy.labels.channel}
           dismiss={() => {
-            if (!busy) setSheet(null);
+            if (!busy) changeSheet(null);
           }}
         >
+          {publicVapidKey && (
+            <PushPermissionNote access={access} prepared={Boolean(prepared)} />
+          )}
           {(['push', 'email', 'off'] as const).map((value) => (
             <button
               key={value}
@@ -332,7 +342,7 @@ export function SettingsView({
               disabled={
                 busy ||
                 (value === 'email' && !emailAvailable) ||
-                (value === 'push' && (!publicVapidKey || !prepared))
+                (value === 'push' && (!prepared || access === 'denied'))
               }
               onClick={() => void choose(value)}
             >
@@ -348,7 +358,7 @@ export function SettingsView({
             className="onboarding-secondary"
             disabled={busy}
             onClick={() => {
-              setSheet(null);
+              changeSheet(null);
             }}
           >
             {copy.close}

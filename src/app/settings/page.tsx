@@ -35,7 +35,9 @@ export default async function SettingsPage({
       emailAvailable={Boolean(optionalAuthProvider('email', process.env))}
       feedAvailable={Boolean(process.env.CALENDAR_FEED_SECRET?.trim())}
       initialSheet={
-        sheet === 'subscription' || sheet === 'delete' ? sheet : undefined
+        sheet === 'subscription' || sheet === 'delete' || sheet === 'channel'
+          ? sheet
+          : undefined
       }
       remindersSaved={saved === 'reminders'}
     />

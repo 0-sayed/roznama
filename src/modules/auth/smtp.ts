@@ -3,6 +3,7 @@ import type { Socket } from 'node:net';
 import type { optionalAuthProvider } from '../../server/env/schema';
 import { emailAddress } from './identity';
 import type { LoginCodeTransport } from './email-otp';
+import { renderLoginCodeEmail } from './login-code-email';
 
 export type SmtpEnv = NonNullable<
   ReturnType<typeof optionalAuthProvider<'email'>>
@@ -43,8 +44,7 @@ export function createSmtpTransport(env: SmtpEnv): LoginCodeTransport {
     await transport.sendMail({
       from,
       to: email,
-      subject: 'رمز الدخول إلى روزنامة الأنظمة',
-      text: 'رمز الدخول: ' + otp,
+      ...renderLoginCodeEmail(otp),
     });
   };
 }

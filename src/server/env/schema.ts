@@ -120,6 +120,12 @@ export function optionalAuthProvider<F extends 'google' | 'email'>(
   input: EnvInput,
 ) {
   if (
+    feature === 'google' &&
+    (!input.GOOGLE_CLIENT_ID?.trim() || !input.GOOGLE_CLIENT_SECRET?.trim())
+  ) {
+    return undefined;
+  }
+  if (
     !groups[feature].some(
       (key) => key !== 'BETTER_AUTH_SECRET' && input[key]?.trim(),
     )

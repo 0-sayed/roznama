@@ -17,6 +17,7 @@ export default function configureNext(phase: string): NextConfig {
     output: 'standalone',
     poweredByHeader: false,
     logging: { incomingRequests: { ignore: [/^\/cal(?:[/?]|$)/] } },
+    experimental: { optimizePackageImports: ['@phosphor-icons/react'] },
     serverExternalPackages: ['pino', 'pg'],
     async headers() {
       return [

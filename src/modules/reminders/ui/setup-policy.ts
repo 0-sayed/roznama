@@ -1,17 +1,19 @@
 export interface SetupPolicy {
-  iphone: boolean;
+  ios: boolean;
+  supported: boolean;
   standalone: boolean;
   permission: NotificationPermission;
   ready: boolean;
 }
 
 export function canStartPush({
-  iphone,
+  ios,
+  supported,
   standalone,
   permission,
   ready,
 }: SetupPolicy) {
-  return iphone && standalone && ready && permission !== 'denied';
+  return supported && (!ios || standalone) && ready && permission !== 'denied';
 }
 
 export function matchesApplicationKey(

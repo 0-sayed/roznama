@@ -9,13 +9,90 @@ import {
   removeCalendarUser,
   signInForCalendar,
 } from './calendar-fixtures';
-import { contrastRatio } from './choice-contrast';
+import { contrastRatio, expectEventBadgeContrast } from './choice-contrast';
+import { expectRtlIcon } from './rtl-icons';
 
 function required<T>(value: T | null | undefined): T {
   if (value === null || value === undefined)
     throw new Error('Missing test value');
   return value;
 }
+
+test('keeps the phone landing compact and reflows at 320px', async ({
+  page,
+  baseURL,
+}) => {
+  await blockExternalBrowserRequests(page.context(), required(baseURL));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
+  expect(
+    await page.locator('body').evaluate((body) => body.scrollHeight),
+  ).toBeLessThanOrEqual(2400);
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ['/', '/build']) {
+    await page.goto(path);
+    expect(
+      await page
+        .locator('html')
+        .evaluate((root) => root.scrollWidth - root.clientWidth),
+    ).toBe(0);
+  }
+});
+
+test('uses the desktop width for landing and builder', async ({
+  page,
+  baseURL,
+}) => {
+  await blockExternalBrowserRequests(page.context(), required(baseURL));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const path of ['/', '/build']) {
+    await page.goto(path);
+    expect(
+      required(await page.getByRole('main').boundingBox()).width,
+    ).toBeGreaterThanOrEqual(880);
+  }
+});
+
+test('loads the Arabic title and body fonts from the app', async ({
+  page,
+  baseURL,
+}) => {
+  const origin = required(baseURL);
+  await blockExternalBrowserRequests(page.context(), origin);
+  const fonts: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'font') fonts.push(request.url());
+  });
+  await page.goto('/');
+  await expect(page.locator('body')).toHaveCSS('font-size', '17px');
+  await expect(page.locator('body')).toHaveCSS(
+    'font-family',
+    /Noto Sans Arabic/,
+  );
+  await expect(page.locator('.landing-hero h1')).toHaveCSS(
+    'font-family',
+    /Noto Naskh Arabic/,
+  );
+  await expect(page.locator('.calendar-card-title').first()).toHaveCSS(
+    'font-family',
+    /Noto Naskh Arabic/,
+  );
+  const loaded = await page.evaluate(async () => {
+    const families = await Promise.all([
+      document.fonts.load('400 17px "Noto Sans Arabic"', 'روزنامة'),
+      document.fonts.load('600 32px "Noto Naskh Arabic"', 'روزنامة'),
+    ]);
+    return families.map((faces) =>
+      faces.some((face) => face.status === 'loaded'),
+    );
+  });
+  expect(loaded).toEqual([true, true]);
+  expect(fonts.length).toBeGreaterThan(0);
+  expect(fonts.every((url) => new URL(url).origin === origin)).toBe(true);
+});
 
 test('home session boundary', async ({
   browser,
@@ -96,7 +173,7 @@ test('pilot metadata', async ({ page, baseURL }) => {
     ['property', 'og:description', metadata.description],
     ['property', 'og:locale', 'ar_SA'],
     ['property', 'og:type', 'website'],
-    ['property', 'og:image', origin + '/icons/roznama-512.png'],
+    ['property', 'og:image', origin + '/icons/roznama-512.png?v=t010'],
     ['property', 'og:image:alt', metadata.imageAlt],
   ] as const) {
     await expect(page.locator(`meta[${attribute}="${key}"]`)).toHaveAttribute(
@@ -226,11 +303,7 @@ for (const marker of ['legacy', 'expired', 'unmatched'] as const) {
 }
 
 const lead = 'مواعيد النفاذ ونهاية الاستطلاعات، بالهجري والميلادي.';
-const installQuestion = 'كيف أفعّل إشعارات الآيفون؟';
-const installHint =
-  'على الآيفون: افتح الرابط في Safari، ثم أضفه للشاشة الرئيسية عشان توصلك الإشعارات.';
-const installSteps =
-  'اضغط «مشاركة» ثم «إضافة إلى الشاشة الرئيسية». افتح الروزنامة من الشاشة الرئيسية، ثم اسمح بالإشعارات.';
+const installQuestion = 'كيف أثبّت روزنامة؟';
 
 const sampleRows = [
   [
@@ -284,7 +357,13 @@ async function expectSampleAgenda(page: Page) {
       table.locator('[data-sample-day="' + day + '"] .calendar-cell-dots span'),
     ).toHaveCount(1);
   }
-  await expect(cards.nth(1)).toHaveCSS('border-top-style', 'dashed');
+  await expect(cards.nth(1)).toHaveCSS('border-top-style', 'solid');
+  await expect(cards.nth(1)).toHaveCSS(
+    'background-color',
+    await cards
+      .first()
+      .evaluate((card) => getComputedStyle(card).backgroundColor),
+  );
   await expect(
     preview.locator('a, button, input, select, [tabindex]'),
   ).toHaveCount(0);
@@ -294,10 +373,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
   test.describe('T008 landing ' + colorScheme, () => {
     test.use({ colorScheme, serviceWorkers: 'block' });
 
-    test('closing action boundary contrasts with the band', async ({
+    test('closing action and sample badges meet contrast requirements', async ({
       page,
       baseURL,
-    }) => {
+    }, info) => {
       await blockExternalBrowserRequests(page.context(), required(baseURL));
       await page.goto('/');
       const band = page.locator('.landing-closing');
@@ -316,6 +395,27 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(background).toMatch(/^rgb\(/);
       expect(edge).toMatch(/^rgb\(/);
       expect(contrastRatio(edge, background)).toBeGreaterThanOrEqual(3);
+      const colors = await action.evaluate((el) => {
+        const { color, backgroundColor } = getComputedStyle(el);
+        return [color, backgroundColor] as const;
+      });
+      expect(contrastRatio(...colors)).toBeGreaterThanOrEqual(4.5);
+      await page.keyboard.press('Tab');
+      await action.focus();
+      const focus = await action.evaluate((el) => {
+        const { outlineColor, outlineStyle } = getComputedStyle(el);
+        return { outlineColor, outlineStyle };
+      });
+      expect(focus.outlineStyle).toBe('solid');
+      expect(
+        contrastRatio(focus.outlineColor, background),
+      ).toBeGreaterThanOrEqual(3);
+      await expectEventBadgeContrast(
+        landingPreview(page).locator('.calendar-badge'),
+        colorScheme,
+        ['effective', 'reminder', 'consultation_close'],
+        info,
+      );
     });
 
     test('shows a complete sample agenda without private or external requests', async ({
@@ -351,8 +451,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
       );
       await expect(page.getByText(lead, { exact: true })).toBeVisible();
       await expect(page.getByText(deck.landing.hero.footer)).toBeVisible();
-      const mark = page.getByRole('banner').getByTestId('landing-brand-mark');
-      await expect(mark).toHaveAttribute('aria-hidden', 'true');
+      const mark = page
+        .getByRole('banner')
+        .getByRole('img', { name: 'روزنامة الأنظمة' });
+      await expect(mark).toBeVisible();
+      await expect(mark.locator('use')).toHaveAttribute(
+        'href',
+        '/brand/roznama-wordmark-mono.svg#wordmark',
+      );
+      await expect
+        .poll(() =>
+          mark.evaluate((logo) =>
+            logo instanceof SVGSVGElement ? logo.getBBox().width : 0,
+          ),
+        )
+        .toBeGreaterThan(0);
       await expect(mark).toHaveAttribute('focusable', 'false');
       for (const selector of ['.landing-hero', '.landing-closing']) {
         await expect(
@@ -419,7 +532,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       }
     });
 
-    test('keeps source trust before setup and both actions open the anonymous builder', async ({
+    test('keeps source trust and reminder options and both actions open the builder', async ({
       page,
       baseURL,
     }) => {
@@ -428,23 +541,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const copy = deck.landing;
       await expect(page.locator('main > section > h2')).toHaveText([
         copy.sources.title,
-        copy.trust.title,
         'كيف توصلك المواعيد؟',
-        copy.steps.title,
         copy.faq.title,
         'خلّ المواعيد اللي تهمّك في روزنامتك.',
       ]);
       const channels = page.locator('.landing-channels');
       await expect(channels.getByRole('heading', { level: 3 })).toHaveText([
         deck.shared.channels.email,
-        deck.shared.channels.push,
+        'إشعارات التطبيق',
         'تقويم Apple وGoogle',
       ]);
       await expect(channels.locator('p')).toHaveText([
-        'توصلك التذكيرات على بريدك قبل الموعد بالمدة اللي اخترتها.',
-        'توصلك التذكيرات بإشعارات على الآيفون بعد تفعيلها.',
-        'من الإعدادات، أضف الاشتراك لتقويم Apple أو انسخ رابطه لتقويم Google.',
+        'تذكير على بريدك قبل الموعد.',
+        'إشعارات على الجوال والكمبيوتر بعد تفعيلها.',
+        'أضف مواعيد روزنامة لتقويمك من الإعدادات.',
       ]);
+      if (required(page.viewportSize()).width < 640) {
+        const feed = channels.getByRole('article').filter({
+          has: page.getByRole('heading', { name: 'تقويم Apple وGoogle' }),
+        });
+        const title = required(await feed.getByRole('heading').boundingBox());
+        const body = required(await feed.locator('p').boundingBox());
+        expect(body.y).toBeGreaterThanOrEqual(title.y + title.height);
+        expect(body.width).toBeCloseTo(title.width, 0);
+      }
       const header = page.getByRole('banner');
       const footer = page.getByRole('contentinfo');
       for (const area of [header, footer]) {
@@ -452,8 +572,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
           area.getByRole('link', { name: copy.signIn }),
         ).toHaveAttribute('href', '/sign-in');
       }
-      await expect(footer.getByRole('link')).toHaveCount(1);
-      await expect(footer.getByText(copy.footer.brand)).toBeVisible();
+      await expect(
+        footer.getByRole('link', { name: 'سياسة الخصوصية' }),
+      ).toHaveAttribute('href', '/privacy');
+      await expect(
+        footer.getByRole('link', { name: 'شروط الاستخدام' }),
+      ).toHaveAttribute('href', '/terms');
+      await expect(
+        footer.getByRole('img', { name: 'روزنامة الأنظمة' }),
+      ).toBeVisible();
       const heroAction = page
         .locator('.landing-hero')
         .getByRole('link', { name: copy.hero.start });
@@ -463,19 +590,24 @@ for (const colorScheme of ['light', 'dark'] as const) {
         page.getByRole('button', { name: /^المظهر،/ }),
       ).toBeFocused();
       await page.keyboard.press('Tab');
+      const installButton = header.getByRole('button', { name: 'ثبّت التطبيق' });
+      if (await installButton.isVisible()) {
+        await expect(installButton).toBeFocused();
+        await page.keyboard.press('Tab');
+      }
       await expect(heroAction).toBeFocused();
       await expect(heroAction).toHaveCSS('outline-style', 'solid');
       await expect(
         page.getByRole('button', { name: 'إخفاء التلميح' }),
       ).toHaveCount(0);
-      await expect(page.getByText(installHint, { exact: true })).toHaveCount(1);
-      await expect(page.getByText(installSteps, { exact: true })).toHaveCount(
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const faq = page.getByRole('region', { name: copy.faq.title });
+      const sources = page.getByRole('region', { name: copy.sources.title });
+      expect(required(await faq.boundingBox()).width).toBeCloseTo(
+        required(await sources.boundingBox()).width,
         1,
       );
-      for (const [question, answer] of [
-        ...copy.faq.items,
-        [installQuestion, installHint],
-      ]) {
+      for (const [question, answer] of copy.faq.items) {
         const summary = page
           .locator('summary')
           .filter({ hasText: required(question) });
@@ -483,17 +615,35 @@ for (const colorScheme of ['light', 'dark'] as const) {
           .locator('..')
           .getByText(required(answer), { exact: true });
         await expect(text).toBeHidden();
+        await expectRtlIcon(summary, 'caretDown');
+        const icon = required(await summary.locator('svg').boundingBox());
+        const label = required(
+          await summary.locator('span').first().boundingBox(),
+        );
+        expect(icon.x + icon.width).toBeLessThan(label.x);
+        await expect(summary.locator('svg')).toHaveCSS(
+          'transition-duration',
+          '0s',
+        );
         await summary.focus();
         await summary.press('Enter');
         await expect(text).toBeVisible();
-        if (question === installQuestion) {
-          await expect(
-            summary.locator('..').getByText(installSteps, { exact: true }),
-          ).toBeVisible();
-        }
+        await expectRtlIcon(summary, 'caretDown', 'matrix(-1, 0, 0, -1, 0, 0)');
         await summary.press('Enter');
         await expect(text).toBeHidden();
+        await expectRtlIcon(summary, 'caretDown');
       }
+      const install = page
+        .locator('summary')
+        .filter({ hasText: installQuestion });
+      const steps = install.locator('..').locator('ol');
+      await expect(steps).toBeHidden();
+      await expectRtlIcon(install, 'caretDown');
+      await install.press('Enter');
+      await expect(steps).toBeVisible();
+      await expectRtlIcon(install, 'caretDown', 'matrix(-1, 0, 0, -1, 0, 0)');
+      await install.press('Enter');
+      await expect(steps).toBeHidden();
       await heroAction.press('Enter');
       await expect(page).toHaveURL(/\/build$/);
       const next = page.getByRole('button', { name: deck.builder.next });
@@ -537,7 +687,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(locator).toHaveCSS('transition-duration', '0s');
       }
       await summary.click();
-      await expect(page.getByText(installSteps)).toBeVisible();
+      await expect(summary.locator('..').getByRole('list')).toBeVisible();
     });
 
     test.describe('server HTML', () => {
@@ -549,11 +699,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await blockExternalBrowserRequests(page.context(), required(baseURL));
         await page.goto('/');
         await expectSampleAgenda(page);
+        const [question, answer] = deck.landing.faq.items[0] ?? [];
         await page
           .locator('summary')
-          .filter({ hasText: installQuestion })
+          .filter({ hasText: required(question) })
           .click();
-        await expect(page.getByText(installSteps)).toBeVisible();
+        await expect(
+          page.getByText(required(answer), { exact: true }),
+        ).toBeVisible();
         await page
           .locator('.landing-hero')
           .getByRole('link', { name: deck.landing.hero.start })

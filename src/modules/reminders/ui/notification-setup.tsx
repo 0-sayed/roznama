@@ -1,22 +1,23 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { InstallCard } from '../../pwa/ui/install-provider';
 import type { Channel } from '../contracts';
 import { notificationCopy, setupCopy } from '../copy';
 import {
-  preparePush,
   pushDevice,
   pushPermission,
   registerPushSubscription,
   saveNotificationChannel,
-  type PreparedPush,
 } from './notification-client';
+import { PushPermissionNote } from './push-permission-note';
 import {
   canStartPush,
   matchesApplicationKey,
   subscribeFromTap,
 } from './setup-policy';
+import { usePushSetup } from './use-push-setup';
 
 export function NotificationSetup({
   channel: savedChannel,
@@ -29,38 +30,11 @@ export function NotificationSetup({
 }) {
   const [channel, setChannel] = useState(savedChannel);
   const [selectionComplete, setSelectionComplete] = useState(false);
-  const [prepared, setPrepared] = useState<PreparedPush | null>(null);
+  const { access, prepared, forgetExisting } = usePushSetup(publicVapidKey);
   const [status, setStatus] = useState('');
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   const calendarLink = useRef<HTMLAnchorElement>(null);
-
-  useEffect(() => {
-    const { iphone, standalone } = pushDevice();
-    if (
-      !iphone ||
-      !standalone ||
-      !publicVapidKey ||
-      !('Notification' in window)
-    )
-      return;
-    let active = true;
-    async function prepare(key: string) {
-      try {
-        const ready = await preparePush(key);
-        if (active && ready) {
-          setPrepared(ready);
-          if (pushPermission() === 'denied') setStatus(notificationCopy.denied);
-        }
-      } catch {
-        if (active) setStatus(notificationCopy.denied);
-      }
-    }
-    void prepare(publicVapidKey);
-    return () => {
-      active = false;
-    };
-  }, [publicVapidKey]);
 
   function finishSelection(
     channel: 'push' | 'email',
@@ -80,7 +54,8 @@ export function NotificationSetup({
       finishSelection('push', trigger);
       setStatus(notificationCopy.enabled);
     } catch {
-      setStatus(notificationCopy.denied);
+      if (pushPermission() !== 'denied')
+        setStatus(notificationCopy.unavailable);
     } finally {
       busy.current = false;
       setPending(false);
@@ -89,6 +64,7 @@ export function NotificationSetup({
 
   function enable(trigger: HTMLButtonElement) {
     if (busy.current || !prepared) return;
+    setStatus('');
     try {
       const state = {
         ...pushDevice(),
@@ -109,10 +85,11 @@ export function NotificationSetup({
           .unsubscribe()
           .then((removed) => {
             if (!removed) throw new Error('Subscription unavailable');
-            setPrepared({ ...prepared, existing: null });
+            forgetExisting();
+            setStatus(notificationCopy.unavailable);
           })
           .catch(() => {
-            setStatus(notificationCopy.denied);
+            setStatus(notificationCopy.unavailable);
           })
           .finally(() => {
             busy.current = false;
@@ -131,7 +108,8 @@ export function NotificationSetup({
       setPending(true);
       void savePush(request, trigger);
     } catch {
-      setStatus(notificationCopy.denied);
+      if (pushPermission() !== 'denied')
+        setStatus(notificationCopy.unavailable);
     }
   }
 
@@ -151,28 +129,23 @@ export function NotificationSetup({
     }
   }
 
-  const ready =
-    prepared &&
-    canStartPush({
-      iphone: true,
-      standalone: true,
-      permission: pushPermission(),
-      ready: true,
-    });
+  const ready = Boolean(prepared) && access !== 'denied';
   return (
     <section className="notification-setup" aria-label={setupCopy.sectionLabel}>
       <p className="notification-setup-lead">{setupCopy.lead}</p>
-      <ul className="notification-setup-steps">
-        <li>{setupCopy.stepOne}</li>
-        <li>
-          {channel === 'push'
-            ? setupCopy.pushEnabled
-            : channel === 'email'
-              ? setupCopy.emailEnabled
-              : setupCopy.enable}
-        </li>
-      </ul>
-      <p className="onboarding-note">{setupCopy.installTip}</p>
+      {channel !== 'off' && (
+        <ul className="notification-setup-steps">
+          <li>
+            {channel === 'push'
+              ? setupCopy.pushEnabled
+              : setupCopy.emailEnabled}
+          </li>
+        </ul>
+      )}
+      <InstallCard />
+      {!selectionComplete && publicVapidKey && (
+        <PushPermissionNote access={access} prepared={Boolean(prepared)} />
+      )}
       {!selectionComplete && ready && (
         <button
           type="button"
@@ -185,16 +158,18 @@ export function NotificationSetup({
           {setupCopy.enable}
         </button>
       )}
-      {channel === 'off' && emailAvailable && (
-        <button
-          type="button"
-          className="onboarding-link"
-          onClick={(event) => void selectEmail(event.currentTarget)}
-          aria-disabled={pending}
-        >
-          {setupCopy.email}
-        </button>
-      )}
+      {!selectionComplete &&
+        emailAvailable &&
+        (channel === 'off' || (channel === 'push' && !ready)) && (
+          <button
+            type="button"
+            className="onboarding-link"
+            onClick={(event) => void selectEmail(event.currentTarget)}
+            aria-disabled={pending}
+          >
+            {setupCopy.email}
+          </button>
+        )}
       {status && (
         <p role="status" className="onboarding-note">
           {status}

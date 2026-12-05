@@ -10,7 +10,7 @@ export function themeCookie(theme: Theme): string {
   return `${themeCookieName}=${theme}; Path=/; Max-Age=31536000; SameSite=Lax`;
 }
 
-export const themeColors = { light: '#eef3f0', dark: '#0a1411' } as const;
+export const themeColors = { light: '#F7F5EF', dark: '#101820' } as const;
 
 export const themeMedia = {
   light: '(prefers-color-scheme: light)',

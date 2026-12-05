@@ -1,3 +1,5 @@
+const subscriptionLabel = 'اربطها بتقويمك';
+
 export const settingsCopy = {
   title: 'إعدادات روزنامتك',
   signOut: 'تسجيل الخروج',
@@ -36,11 +38,16 @@ export const settingsCopy = {
     cancel: 'إلغاء',
   },
   subscription: {
-    entry: 'أضفها لتقويم آيفون (اختياري)',
-    title: 'أضفها لتقويم آيفون',
+    entry: subscriptionLabel,
+    title: subscriptionLabel,
     body: 'اختياري، لمن يبي يشوف الأحداث مع مواعيده. التذكيرات تبقى توصلك من التطبيق.',
     addApple: 'أضف لتقويم آيفون',
+    addGoogle: 'أضف لتقويم Google',
     copy: 'انسخ الرابط لتقويم Google أو Outlook',
+    googleCopySteps:
+      'من الكمبيوتر، افتح تقويم Google. عند «تقاويم أخرى»، اضغط «+» واختر «من عنوان URL»، ثم الصق الرابط.',
+    googleRefresh:
+      'عادةً تظهر التحديثات في تقويم Google خلال يوم تقريبًا، وقد تتأخر.',
     rotate: 'طلّع رابط جديد',
     copiedToast: 'انتسخ الرابط.',
     selectedToast: 'حدّدنا الرابط، انسخه من القائمة.',

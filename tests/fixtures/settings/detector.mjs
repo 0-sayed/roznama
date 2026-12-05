@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const views = [
   ['settings', '/settings', 'إعدادات روزنامتك'],
-  ['subscription', '/settings?sheet=subscription', 'أضفها لتقويم آيفون'],
+  ['subscription', '/settings?sheet=subscription', 'اربطها بتقويمك'],
   ['deletion', '/settings?sheet=delete', 'تحذف روزنامتك؟'],
 ];
 const inertApple = 'webcal://example.test/fixture';

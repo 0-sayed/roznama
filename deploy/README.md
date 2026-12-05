@@ -9,7 +9,7 @@
 | Staging host and GHCR           | Pending  | Bootstrap the host and make the package public.                                                                    |
 | Staging HTTPS and proxy privacy | Pending  | Make sure that HTTPS is valid, client IP replacement works, and synthetic feed credentials stay out of proxy logs. |
 | Staging SMTP delivery           | Pending  | Obtain approval to send one message. Make sure that the message opens the expected fixture event.                  |
-| Staging Google OAuth            | Deferred | Use email OTP.                                                                                                     |
+| Staging Google OAuth            | Optional | Set both Google credentials to enable it. Email OTP is available separately.                                       |
 | Staging device                  | Pending  | Record a device notification, permission flow, and calendar subscription.                                          |
 | Independent backup recovery     | Pending  | Verify a copy in B2 and restore from it to a separate database.                                                    |
 | Live sources                    | Pending  | Complete the silent first load, make sure that it creates zero notification jobs, and enable the source timers.    |
@@ -59,6 +59,8 @@ Staging uses `/opt/roznama-staging`, Compose project `roznama_staging`, and `127
    ```
 
 Use the reviewed bootstrap again to change the root-owned tooling. Keep application releases in GitHub Actions.
+
+To enable Google sign-in, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the staging environment file. Register `https://roznama.bandai.sa/api/auth/callback/google` as the OAuth redirect URI. Use the Google web client ID ending in `.apps.googleusercontent.com` and a secret without whitespace. Bootstrap preserves the pair on reruns. Leave both values empty or absent to use email OTP alone.
 
 ## Application releases
 

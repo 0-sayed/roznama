@@ -1,11 +1,13 @@
 'use client';
 
+import { AppleLogoIcon, GoogleLogoIcon } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { deletionDestination } from '@/modules/landing/deletion-notice';
 import { installationStorageKey } from '../../reminders/ui/foreground-banner';
 import { clearDraftState } from './draft-state';
 import { settingsCopy as copy } from './settings-copy';
+import { googleCalendarHref } from './settings-feed-links';
 
 export function SettingsDialog({
   title,
@@ -138,19 +140,32 @@ export function SubscriptionSheet({ dismiss }: { dismiss: () => void }) {
             readOnly
             value={manualCopy ? links.copyUrl : links.appleUrl}
           />
-          <a
-            className="onboarding-button"
-            href={links.appleUrl}
-            rel="noreferrer"
-          >
-            {text.addApple}
-          </a>
+          <div className="settings-feed-actions">
+            <a
+              className="onboarding-button onboarding-icon-action"
+              href={links.appleUrl}
+              rel="noreferrer"
+            >
+              <AppleLogoIcon size={20} aria-hidden="true" focusable="false" />
+              {text.addApple}
+            </a>
+            <a
+              className="onboarding-button onboarding-icon-action"
+              href={googleCalendarHref(links.appleUrl)}
+              rel="noreferrer"
+            >
+              <GoogleLogoIcon size={20} aria-hidden="true" focusable="false" />
+              {text.addGoogle}
+            </a>
+          </div>
           <button
             className="onboarding-secondary"
             onClick={() => void copyUrl()}
           >
             {text.copy}
           </button>
+          <p className="onboarding-small">{text.googleCopySteps}</p>
+          <p className="onboarding-small">{text.googleRefresh}</p>
           <button className="onboarding-link" onClick={() => void rotate()}>
             {text.rotate}
           </button>

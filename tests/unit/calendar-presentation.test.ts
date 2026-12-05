@@ -38,7 +38,11 @@ test('retains approved calendar copy', () => {
   expect(calendarCopy.calendar.month.noEvents).toBe(
     copy.calendar.month.noEvents,
   );
-  expect(calendarCopy.empty).toEqual(copy.empty);
+  expect(calendarCopy.empty).toEqual({
+    ...copy.empty,
+    lead: 'تظهر هنا المواعيد الجديدة حسب اختياراتك.',
+    staleLead: 'راجع حالة تحديث المصادر أعلاه.',
+  });
   expect(calendarCopy.eventBadges).toEqual(copy.shared.eventBadges);
   expect(calendarCopy.detail.disclaimer).toBe(copy.detail.disclaimer);
 });

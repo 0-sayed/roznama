@@ -12,6 +12,16 @@ import { getDb } from '../../../src/server/db/client';
 import { assertSafeTestDatabaseUrl } from '../../../src/server/db/test-safety';
 import { pushSubscriptions, users } from '../../../src/server/db/schema';
 
+declare global {
+  interface Window {
+    roznamaPushFixture?: {
+      calls: number;
+      registrations: string[];
+      setPermission: (value: NotificationPermission) => void;
+    };
+  }
+}
+
 function credentials() {
   return {
     endpoint: 'https://web.push.apple.com/fixture-' + randomUUID(),
@@ -25,54 +35,103 @@ function credentials() {
 
 export function simulatePush(
   page: Page,
-  { installed, allow }: { installed: boolean; allow: boolean },
+  {
+    installed,
+    allow,
+    device,
+    supported = true,
+  }: {
+    installed: boolean;
+    allow: boolean;
+    device?: 'android' | 'ipad';
+    supported?: boolean;
+  },
 ) {
   return page.addInitScript(
-    ({ installed, allow, subscription }) => {
+    ({ installed, allow, device, supported, subscription }) => {
       let permission: NotificationPermission = 'default';
-      const state = { calls: 0 };
-      Object.defineProperty(window, 'roznamaPushFixture', { value: state });
+      const state = {
+        calls: 0,
+        registrations: [] as string[],
+        setPermission: (value: NotificationPermission) => {
+          permission = value;
+        },
+      };
+      window.roznamaPushFixture = state;
+      if (device === 'android') {
+        Object.defineProperty(navigator, 'userAgent', {
+          value:
+            'Mozilla/5.0 (Linux; Android 15) Chrome/145.0 Mobile Safari/537.36',
+        });
+      }
+      if (device === 'ipad') {
+        Object.defineProperty(navigator, 'userAgent', {
+          value:
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Version/26.0 Safari/605.1.15',
+        });
+        Object.defineProperty(navigator, 'platform', { value: 'MacIntel' });
+        Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+      }
       Object.defineProperty(navigator, 'standalone', {
         configurable: true,
         get: () => installed,
       });
       Object.defineProperty(window, 'Notification', {
         configurable: true,
-        value: {
-          get permission() {
-            return permission;
-          },
-        },
+        value: Object.defineProperty(() => undefined, 'permission', {
+          get: () => permission,
+        }),
       });
-      Object.defineProperty(window, 'pushManager', {
+      Object.defineProperty(window, 'PushManager', {
         configurable: true,
-        value: {
-          getSubscription: () => Promise.resolve(null),
-          subscribe: () => {
-            state.calls++;
-            permission = allow ? 'granted' : 'denied';
-            if (!allow)
-              return Promise.reject(
-                new DOMException(
-                  'Fixture permission denied',
-                  'NotAllowedError',
-                ),
-              );
+        value: supported ? () => undefined : undefined,
+      });
+      const pushManager = {
+        getSubscription: () => Promise.resolve(null),
+        subscribe: () => {
+          state.calls++;
+          if (allow || permission === 'granted') {
+            permission = 'granted';
             return Promise.resolve({ toJSON: () => subscription });
-          },
+          }
+          permission = 'denied';
+          return Promise.reject(
+            new DOMException('Fixture permission denied', 'NotAllowedError'),
+          );
+        },
+      };
+      Object.defineProperty(navigator.serviceWorker, 'register', {
+        value: (path: string) => {
+          state.registrations.push(path);
+          return Promise.resolve({ active: {}, pushManager });
         },
       });
     },
-    { installed, allow, subscription: credentials() },
+    {
+      installed,
+      allow,
+      device,
+      supported,
+      subscription: credentials(),
+    },
   );
 }
 
+export function setPushPermission(page: Page, value: NotificationPermission) {
+  return page.evaluate((permission) => {
+    const fixture = window.roznamaPushFixture;
+    if (!fixture) throw new Error('Missing browser push fixture');
+    fixture.setPermission(permission);
+    window.dispatchEvent(new Event('focus'));
+  }, value);
+}
+
+export function workerRegistrations(page: Page) {
+  return page.evaluate(() => window.roznamaPushFixture?.registrations ?? []);
+}
+
 export function pushCalls(page: Page) {
-  return page.evaluate(
-    () =>
-      (window as Window & { roznamaPushFixture?: { calls: number } })
-        .roznamaPushFixture?.calls ?? 0,
-  );
+  return page.evaluate(() => window.roznamaPushFixture?.calls ?? 0);
 }
 
 function db() {

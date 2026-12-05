@@ -37,7 +37,11 @@ it('shows a visible fallback and opens the same trusted event', async () => {
   expect(show).toHaveBeenCalledOnce();
   expect(show.mock.calls[0]).toEqual([
     'تنبيه',
-    expect.objectContaining({ data: { navigate: href }, dir: 'rtl' }),
+    expect.objectContaining({
+      data: { navigate: href },
+      dir: 'rtl',
+      icon: '/icons/roznama-192.png?v=t010',
+    }),
   ]);
   listeners.get('notificationclick')?.({
     waitUntil,

@@ -1,7 +1,15 @@
 import { expect, it } from 'vitest';
 import deck from '../../planning/context/design/copy-deck.json';
 import { themeCopy } from '../../src/modules/theme/copy';
-import { parseTheme, themeCookie } from '../../src/modules/theme/preference';
+import {
+  parseTheme,
+  themeColors,
+  themeCookie,
+} from '../../src/modules/theme/preference';
+
+it('uses the page backgrounds for light and dark browser chrome', () => {
+  expect(themeColors).toEqual({ light: '#F7F5EF', dark: '#101820' });
+});
 
 it.each(['system', 'light', 'dark'] as const)(
   'keeps the %s choice',

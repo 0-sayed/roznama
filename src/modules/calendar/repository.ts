@@ -141,6 +141,28 @@ export async function hasFilteredEvents(
   return row !== undefined;
 }
 
+export async function readNextCalendarDeadline(
+  db: CalendarDb,
+  owner: CalendarOwner,
+  from: Day,
+): Promise<CalendarEvent | null> {
+  const [row] = await eventQuery(db)
+    .where(
+      and(
+        eventFilter(owner, { from }),
+        inArray(events.type, ['consultation_close', 'effective']),
+        eq(events.schedulable, true),
+      ),
+    )
+    .orderBy(
+      events.eventDate,
+      desc(eq(events.type, 'consultation_close')),
+      events.id,
+    )
+    .limit(1);
+  return row ? toEvent(row) : null;
+}
+
 export async function readFilteredEvent(
   db: CalendarDb,
   owner: CalendarOwner,

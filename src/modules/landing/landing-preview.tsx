@@ -31,8 +31,8 @@ export function LandingPreview() {
             <div className="landing-preview-dates">
               <time dateTime={event.day}>{event.gregorian}</time>
               <span className="calendar-hijri">{event.hijri}</span>
+              <span className="calendar-meta">{event.source}</span>
             </div>
-            <p className="calendar-meta">{event.source}</p>
           </article>
         ))}
       </div>

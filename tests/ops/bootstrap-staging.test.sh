@@ -37,8 +37,8 @@ reject() {
     printf 'Expected rejection: %s\n' "$1" >&2
     return 1
   fi
-  if grep -q 'fixture canary' "$scratch/rejected"; then
-    printf '%s\n' 'Bootstrap printed fixture SMTP material.' >&2
+  if grep -Eq 'fixture canary|123456-fixture|google-fixture-secret' "$scratch/rejected"; then
+    printf '%s\n' 'Bootstrap printed fixture credentials.' >&2
     return 1
   fi
   if [[ -n $expected ]] && ! grep -Fxq -- "$expected" "$scratch/rejected"; then
@@ -63,6 +63,42 @@ if grep -q 'fixture canary' "$scratch/result"; then
   printf '%s\n' 'Bootstrap printed fixture SMTP material.' >&2
   exit 1
 fi
+snapshot
+write_environment "$admin_email" "$fingerprint"
+preserved
+
+# Preserve optional Google credentials exactly and keep them out of output.
+cp "$prefix" "$env_file"
+printf '\nGOOGLE_CLIENT_ID=123456-fixture.apps.googleusercontent.com\nGOOGLE_CLIENT_SECRET="google-fixture-secret"\n' >>"$env_file"
+cp "$env_file" "$scratch/google"
+if ! write_environment "$admin_email" "$fingerprint" >"$scratch/result" 2>&1; then
+  printf '%s\n' 'Bootstrap rejected valid optional Google credentials.' >&2
+  exit 1
+fi
+cmp -n "$(wc -c <"$scratch/google")" "$scratch/google" "$env_file"
+snapshot
+write_environment "$admin_email" "$fingerprint" >>"$scratch/result" 2>&1
+preserved
+if grep -Eq '123456-fixture|google-fixture-secret' "$scratch/result"; then
+  printf '%s\n' 'Bootstrap printed fixture Google credentials.' >&2
+  exit 1
+fi
+
+for invalid_google in \
+  'GOOGLE_CLIENT_ID=123456-fixture.apps.googleusercontent.com' \
+  'GOOGLE_CLIENT_SECRET=google-fixture-secret' \
+  $'GOOGLE_CLIENT_ID=invalid.apps.googleusercontent.com\nGOOGLE_CLIENT_SECRET=google-fixture-secret' \
+  $'GOOGLE_CLIENT_ID=123456-fixture.apps.googleusercontent.com\nGOOGLE_CLIENT_SECRET="google-fixture-secret bad"'; do
+  cp "$prefix" "$env_file"
+  printf '\n%s\n' "$invalid_google" >>"$env_file"
+  snapshot
+  reject 'Cannot read staging configuration.' write_environment "$admin_email" "$fingerprint"
+  preserved
+done
+
+cp "$prefix" "$env_file"
+printf '\nGOOGLE_CLIENT_ID=\nGOOGLE_CLIENT_SECRET=\n' >>"$env_file"
+write_environment "$admin_email" "$fingerprint"
 snapshot
 write_environment "$admin_email" "$fingerprint"
 preserved

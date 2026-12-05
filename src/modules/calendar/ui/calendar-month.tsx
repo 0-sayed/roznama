@@ -1,6 +1,7 @@
 'use client';
 
 import { parseDate, type CalendarDate } from '@internationalized/date';
+import { CaretLeftIcon, CaretRightIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -152,9 +153,7 @@ export function CalendarMonth(props: MonthProps) {
             prefetch={false}
             scroll={false}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M9 5l7 7-7 7" />
-            </svg>
+            <CaretRightIcon size={20} aria-hidden="true" focusable="false" />
           </Link>
         )}
         <h2>{first.labels.month}</h2>
@@ -165,9 +164,7 @@ export function CalendarMonth(props: MonthProps) {
             prefetch={false}
             scroll={false}
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M15 5l-7 7 7 7" />
-            </svg>
+            <CaretLeftIcon size={20} aria-hidden="true" focusable="false" />
           </Link>
         )}
       </nav>

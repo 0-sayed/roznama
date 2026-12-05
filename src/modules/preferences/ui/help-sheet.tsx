@@ -1,5 +1,6 @@
 'use client';
 
+import { QuestionIcon } from '@phosphor-icons/react';
 import {
   Button,
   Dialog,
@@ -30,7 +31,11 @@ export function HelpSheet({
           compact ? 'onboarding-help' : 'onboarding-link onboarding-help-link'
         }
       >
-        {compact ? copy.builder.helpMark : label}
+        {compact ? (
+          <QuestionIcon size={20} aria-hidden="true" focusable="false" />
+        ) : (
+          label
+        )}
       </Button>
       <ModalOverlay isDismissable className="onboarding-overlay">
         <Modal className="onboarding-sheet">

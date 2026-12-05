@@ -1,5 +1,23 @@
 import { SMTPServer } from 'smtp-server';
 
+function decodePart(headers, content) {
+  return /^Content-Transfer-Encoding: base64/im.test(headers)
+    ? Buffer.from(content, 'base64').toString('utf8')
+    : content.replace(/=\r\n/g, '');
+}
+
+function plainText(headers, content) {
+  const boundary = headers.match(/boundary="?([^";\r\n]+)"?/i)?.[1];
+  if (!boundary) return decodePart(headers, content);
+  for (const part of content.split('--' + boundary)) {
+    const split = part.indexOf('\r\n\r\n');
+    const partHeaders = part.slice(0, split);
+    if (split > 0 && /^Content-Type: text\/plain/im.test(partHeaders))
+      return decodePart(partHeaders, part.slice(split + 4));
+  }
+  return '';
+}
+
 export async function startSmtpFixture(tls, { captureReminders = false } = {}) {
   const reminders = [];
   const captured = new Map();
@@ -22,7 +40,9 @@ export async function startSmtpFixture(tls, { captureReminders = false } = {}) {
         const separator = raw.indexOf('\r\n\r\n');
         const headers = raw.slice(0, separator);
         const content = raw.slice(separator + 4);
+        const otp = plainText(headers, content).match(/^\s*(\d{6})\s*$/m)?.[1];
         if (
+          !otp &&
           captureReminders &&
           /^Subject: /im.test(headers) &&
           /^Content-Type: multipart\/alternative/im.test(headers)
@@ -31,10 +51,6 @@ export async function startSmtpFixture(tls, { captureReminders = false } = {}) {
           reply(null, 'Reminder captured by fixture');
           return;
         }
-        const body = /^Content-Transfer-Encoding: base64/im.test(headers)
-          ? Buffer.from(content, 'base64').toString('utf8')
-          : content.replace(/=\r\n/g, '');
-        const otp = body.match(/\b\d{6}\b/g)?.at(-1);
         if (!otp) {
           reply(new Error('Missing fixture code'));
           return;

@@ -1,5 +1,6 @@
 'use client';
 
+import { CaretDownIcon, CaretUpIcon, CheckIcon } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { consultationSectors, gazetteCategories } from '../../sources/taxonomy';
 import {
@@ -10,6 +11,7 @@ import {
   type SourceGroup,
 } from '../choices';
 import { onboardingCopy as copy } from '../onboarding-copy';
+import { ChoiceChip } from './choice-chip';
 import { HelpSheet, type HelpId } from './help-sheet';
 
 interface ChoiceOption<Id> {
@@ -56,7 +58,7 @@ function SourceFields<Id extends string | number>({
           }}
         >
           <span className="onboarding-mark-choice" aria-hidden="true">
-            ✓
+            <CheckIcon size={14} focusable="false" />
           </span>
           {copy.builder.all}
         </button>
@@ -73,7 +75,7 @@ function SourceFields<Id extends string | number>({
                 }}
               >
                 <span className="onboarding-mark-choice" aria-hidden="true">
-                  ✓
+                  <CheckIcon size={14} focusable="false" />
                 </span>
                 {label}
               </button>
@@ -91,7 +93,7 @@ function SourceFields<Id extends string | number>({
           ))}
         <button
           type="button"
-          className="onboarding-more"
+          className="onboarding-more onboarding-icon-action"
           aria-expanded={expanded}
           aria-controls={id + '-options'}
           onClick={() => {
@@ -101,6 +103,11 @@ function SourceFields<Id extends string | number>({
           {expanded
             ? copy.builder.collapse
             : 'عرض الكل (' + String(options.length) + ')'}
+          {expanded ? (
+            <CaretUpIcon size={16} aria-hidden="true" focusable="false" />
+          ) : (
+            <CaretDownIcon size={16} aria-hidden="true" focusable="false" />
+          )}
         </button>
       </div>
     </section>
@@ -131,7 +138,7 @@ export function BuilderFields({
   const sectors = copy.builder.consultations;
   const events = copy.builder.events;
   return (
-    <>
+    <div className="builder-fields">
       <SourceFields
         id="uq"
         title={gazette.heading}
@@ -163,11 +170,9 @@ export function BuilderFields({
         </div>
         <div className="onboarding-chips">
           {eventTypes.map((event) => (
-            <button
-              type="button"
-              className="onboarding-chip"
+            <ChoiceChip
               key={event}
-              aria-pressed={choices.events.includes(event)}
+              selected={choices.events.includes(event)}
               onClick={() => {
                 onChange({
                   ...choices,
@@ -178,7 +183,7 @@ export function BuilderFields({
               }}
             >
               {events.choices[event]}
-            </button>
+            </ChoiceChip>
           ))}
         </div>
         <div className="onboarding-chips">
@@ -194,6 +199,6 @@ export function BuilderFields({
           ))}
         </div>
       </section>
-    </>
+    </div>
   );
 }

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { z } from 'zod';
 import deck from '../../planning/context/design/copy-deck.json';
+import { defaultChoices } from '../../src/modules/preferences/choices';
 import { settingsCopy } from '../../src/modules/preferences/ui/settings-copy';
 import { notificationCopy } from '../../src/modules/reminders/copy';
 import {
@@ -16,6 +17,8 @@ import {
   installationIsActive,
   simulatedInstallation,
   simulatePush,
+  pushCalls,
+  setPushPermission,
 } from '../fixtures/reminders/browser';
 import {
   blockExternalBrowserRequests,
@@ -26,9 +29,13 @@ import {
   setCalendarChoices,
   signInForCalendar,
 } from './calendar-fixtures';
-import { expectUncheckedChoiceContrast } from './choice-contrast';
+import {
+  expectBuilderChoiceContrast,
+  expectSelectionContrast,
+} from './choice-contrast';
 
-test.use({ trace: 'off' });
+// Route-based failure fixtures need direct browser requests.
+test.use({ trace: 'off', serviceWorkers: 'block' });
 let address: string;
 
 test.beforeEach(() => {
@@ -54,19 +61,48 @@ async function openSettings(
   ).toBeVisible();
 }
 
-test('unchecked choices meet 3:1 on /settings/build', async ({
+test('both choice states meet contrast requirements on /settings/build', async ({
   page,
   baseURL,
 }, info) => {
-  await openSettings(page, requiredFixture(baseURL));
+  await openSettings(page, requiredFixture(baseURL), {
+    ...defaultChoices(),
+    gazette: { mode: 'all', ids: [] },
+  });
   await page.goto('/settings/build');
-  await expectUncheckedChoiceContrast(page, info);
+  await expectBuilderChoiceContrast(page, info);
+});
+
+test('channel and theme choices show both states with AA contrast', async ({
+  page,
+  baseURL,
+}) => {
+  await openSettings(page, requiredFixture(baseURL));
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expectSelectionContrast(
+      page.locator('.theme-options label'),
+      colorScheme,
+    );
+    await page
+      .locator('.settings-row')
+      .filter({ hasText: deck.settings.labels.channel })
+      .getByRole('button')
+      .click();
+    await page.mouse.move(0, 0);
+    await expectSelectionContrast(
+      page.locator('.settings-channel'),
+      colorScheme,
+    );
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('anchors_settings_to_calendar_header_and_disables_unavailable_push', async ({
   page,
   baseURL,
 }) => {
+  await simulatePush(page, { installed: false, allow: true, supported: false });
   await signInForCalendar(page, {
     baseURL: requiredFixture(baseURL),
     email: address,
@@ -74,6 +110,9 @@ test('anchors_settings_to_calendar_header_and_disables_unavailable_push', async 
   await setCalendarChoices(address, browserCalendarChoices());
   await page.goto('/calendar');
   const header = page.locator('.onboarding-header');
+  await expect(
+    header.getByRole('img', { name: 'روزنامة الأنظمة' }),
+  ).toBeVisible();
   const gear = header.getByRole('link', { name: deck.calendar.settingsAria });
   await expect(gear).toBeVisible();
   const frame = requiredFixture(await header.boundingBox());
@@ -339,21 +378,41 @@ test('denied_push_keeps_other_channel_actions', async ({
     .filter({ hasText: deck.settings.labels.channel })
     .getByRole('button')
     .click();
-  await page
-    .getByRole('button', { name: deck.shared.channels.push, exact: true })
-    .click();
+  const push = page.getByRole('button', {
+    name: deck.shared.channels.push,
+    exact: true,
+  });
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText(notificationCopy.beforePrompt)).toBeVisible();
+  expect(await pushCalls(page)).toBe(0);
+  await push.click();
   await expect(
     page.getByRole('dialog').getByText(notificationCopy.denied),
   ).toBeVisible();
+  await expect(
+    dialog.getByText(notificationCopy.permissionHelp.ios),
+  ).toBeVisible();
+  await expect(push).toBeDisabled();
   await expect(
     page.getByRole('button', { name: deck.shared.channels.email, exact: true }),
   ).toBeEnabled();
   await expect(
     page.getByRole('button', { name: deck.shared.channels.off, exact: true }),
   ).toBeEnabled();
+  await setPushPermission(page, 'granted');
+  await expect(push).toBeEnabled();
+  await expect(dialog.getByText(notificationCopy.denied)).toHaveCount(0);
+  expect(await pushCalls(page)).toBe(1);
+  await push.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText(notificationCopy.enabled)).toBeVisible();
+  expect(await pushCalls(page)).toBe(2);
 });
 
 test('shares_and_rotates_the_subscription', async ({ page, baseURL }) => {
+  await page.route('https://calendar.google.com/**', (route) =>
+    route.fulfill({ status: 204 }),
+  );
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'clipboard', {
       value: {
@@ -375,6 +434,24 @@ test('shares_and_rotates_the_subscription', async ({ page, baseURL }) => {
   await expect(apple).toBeVisible();
   const original = (await apple.getAttribute('href')) ?? '';
   expect(/^webcal:\/\/.+\/cal\/.+\.ics$/.test(original)).toBe(true);
+  const google = dialog.getByRole('link', { name: 'أضف لتقويم Google' });
+  await expect(google).toBeVisible();
+  const appleBox = requiredFixture(await apple.boundingBox());
+  const googleBox = requiredFixture(await google.boundingBox());
+  expect(appleBox.height).toBeCloseTo(googleBox.height, 0);
+  expect(appleBox.width).toBeCloseTo(googleBox.width, 0);
+  expect(googleBox.y).toBeGreaterThanOrEqual(appleBox.y + appleBox.height);
+  const googlePrefix = 'https://calendar.google.com/calendar/r?cid=';
+  expect(
+    (await google.getAttribute('href')) ===
+      googlePrefix + encodeURIComponent(original),
+  ).toBe(true);
+  await expect(google).toHaveAttribute('rel', 'noreferrer');
+  const [googleRequest] = await Promise.all([
+    page.waitForRequest((request) => request.url().startsWith(googlePrefix)),
+    google.click(),
+  ]);
+  expect(await googleRequest.headerValue('referer')).toBeNull();
   const copy = dialog.getByRole('button', { name: deck.subscription.copy });
   await copy.click();
   await expect(dialog.getByRole('status')).toHaveText(
@@ -394,6 +471,10 @@ test('shares_and_rotates_the_subscription', async ({ page, baseURL }) => {
   await expect(dialog.getByRole('status')).toHaveText(
     deck.subscription.selectedToast,
   );
+  await expect(
+    dialog.getByText(/من الكمبيوتر.*تقاويم أخرى.*\+.*من عنوان URL/u),
+  ).toBeVisible();
+  await expect(dialog.getByText(/خلال يوم تقريبًا/u)).toBeVisible();
   expect(
     await input.evaluate(
       (element: HTMLInputElement) =>
@@ -406,8 +487,12 @@ test('shares_and_rotates_the_subscription', async ({ page, baseURL }) => {
   await expect(dialog.getByRole('status')).toHaveText(
     deck.subscription.rotatedToast,
   );
-  const rotated = await apple.getAttribute('href');
+  const rotated = (await apple.getAttribute('href')) ?? '';
   expect(Boolean(rotated && rotated !== original)).toBe(true);
+  expect(
+    (await google.getAttribute('href')) ===
+      googlePrefix + encodeURIComponent(rotated),
+  ).toBe(true);
   await dialog.getByRole('button', { name: deck.channel.close }).click();
   await open.click();
   await expect(apple).toBeVisible();
@@ -451,8 +536,8 @@ test('delete confirmation contrast and focus', async ({ page, baseURL }) => {
   const cancel = dialog.getByRole('button', { name: deck.deletion.cancel });
   const confirm = dialog.getByRole('button', { name: deck.deletion.confirm });
   for (const [colorScheme, background, foreground] of [
-    ['light', 'rgb(159, 47, 42)', 'rgb(255, 245, 244)'],
-    ['dark', 'rgb(245, 149, 137)', 'rgb(41, 10, 7)'],
+    ['light', 'rgb(164, 47, 57)', 'rgb(255, 255, 255)'],
+    ['dark', 'rgb(255, 161, 167)', 'rgb(16, 24, 32)'],
   ] as const) {
     await page.emulateMedia({ colorScheme });
     await open.click();
@@ -758,6 +843,9 @@ test('signs out only the current device', async ({
   browserName,
 }) => {
   const origin = requiredFixture(baseURL);
+  if (browserName === 'webkit') {
+    await page.setViewportSize({ width: 320, height: 568 });
+  }
   await openSettings(page, origin);
   const currentInstallation = await simulatedInstallation(address);
   const otherInstallation = await simulatedInstallation(address);
@@ -788,6 +876,17 @@ test('signs out only the current device', async ({
       exact: true,
     });
     await expect(signOut).toBeVisible();
+    if (browserName === 'webkit') {
+      await signOut.evaluate((button) => {
+        button.scrollIntoView({ block: 'end' });
+      });
+      await expect(signOut).toBeInViewport({ ratio: 0.99 });
+      const button = requiredFixture(await signOut.boundingBox());
+      const footer = requiredFixture(
+        await page.locator('.onboarding-actions').boundingBox(),
+      );
+      expect(button.y + button.height).toBeLessThanOrEqual(footer.y);
+    }
     const endpoint = '/api/auth/sign-out';
     expect(
       (await page.request.get(endpoint, { maxRedirects: 0 })).status(),

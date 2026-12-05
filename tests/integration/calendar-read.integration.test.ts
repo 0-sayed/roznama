@@ -5,6 +5,7 @@ import {
   readCalendarOwner,
   readFilteredEvent,
   readFilteredEvents,
+  readNextCalendarDeadline,
   hasFilteredEvents,
 } from '../../src/modules/calendar/repository';
 import { defaultChoices } from '../../src/modules/preferences/choices';
@@ -100,6 +101,33 @@ test('filters by owner choices and bounds', async () => {
   expect(await hasFilteredEvents(db, owner, { from: '2099-01-01' })).toBe(
     false,
   );
+});
+
+test('finds the next active deadline across months using owner choices', async () => {
+  const { records, today } = requiredFixture(fixture);
+  const owner = requiredFixture(await readCalendarOwner(db, ownerId));
+  const other = requiredFixture(await readCalendarOwner(db, otherId));
+  expect(await readNextCalendarDeadline(db, owner, today)).toMatchObject({
+    id: requiredFixture(records.sameDayClose).id,
+  });
+  expect(await readNextCalendarDeadline(db, other, today)).toBeNull();
+
+  const next = requiredFixture(records.revisionClose);
+  await db
+    .update(events)
+    .set({ schedulable: false })
+    .where(eq(events.id, requiredFixture(records.disabledClose).id));
+  await db
+    .update(events)
+    .set({ eventDate: '2027-01-02' })
+    .where(eq(events.id, next.id));
+  expect(await readNextCalendarDeadline(db, owner, '2026-12-03')).toMatchObject(
+    {
+      id: next.id,
+      day: '2027-01-02',
+    },
+  );
+  expect(await readNextCalendarDeadline(db, owner, '2027-01-03')).toBeNull();
 });
 
 test('shares the predicate with details and the feed', async () => {

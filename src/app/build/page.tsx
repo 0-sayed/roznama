@@ -18,6 +18,7 @@ export default function BuildOnboarding() {
   const enabled = canContinueBuilder(choices);
   return (
     <OnboardingShell
+      layout="builder"
       title={copy.builder.title}
       back="/"
       actions={

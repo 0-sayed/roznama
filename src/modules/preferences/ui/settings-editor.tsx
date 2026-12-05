@@ -44,6 +44,7 @@ export function SettingsEditor({
 
   return (
     <OnboardingShell
+      layout={editingChoices ? 'builder' : 'settings'}
       title={editingChoices ? copy.choicesTitle : copy.reminderTitle}
       back="/settings"
       actions={

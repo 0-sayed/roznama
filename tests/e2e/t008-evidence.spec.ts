@@ -155,15 +155,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await page.keyboard.press('Tab');
           await page.keyboard.press('Tab');
           await page.keyboard.press('Tab');
-          await expect(page.locator('.landing-hero a')).toBeFocused();
+          const heroAction = page.locator('.landing-hero a');
+          const installButton = page.getByRole('button', {
+            name: 'ثبّت التطبيق',
+          });
+          if (await installButton.isVisible()) {
+            await expect(installButton).toBeFocused();
+            await page.keyboard.press('Tab');
+          }
+          await expect(heroAction).toBeFocused();
           await screenshot('focus');
           const install = page
             .locator('summary')
-            .filter({ hasText: landingCopy.faq.install.question });
+            .filter({ hasText: 'كيف أثبّت روزنامة؟' });
           await install.click();
-          await expect(
-            page.getByText(landingCopy.faq.install.steps),
-          ).toBeVisible();
+          await expect(install.locator('..').getByRole('list')).toBeVisible();
           await screenshot('install');
         } finally {
           await context.close();
