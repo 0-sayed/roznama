@@ -836,7 +836,7 @@ test('settings edit names', async ({ page, baseURL }) => {
   ).toBeVisible();
 });
 
-test('signs out only the current device', async ({
+test('signs out only the current device under a no-referrer policy', async ({
   page,
   browser,
   baseURL,
@@ -847,6 +847,17 @@ test('signs out only the current device', async ({
     await page.setViewportSize({ width: 320, height: 568 });
   }
   await openSettings(page, origin);
+  await page.route(origin + '/settings', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback();
+    const response = await route.fetch();
+    await route.fulfill({
+      response,
+      headers: { ...response.headers(), 'referrer-policy': 'no-referrer' },
+    });
+  });
+  const settingsDocument = requiredFixture(await page.reload());
+  await page.unroute(origin + '/settings');
+  expect(settingsDocument.headers()['referrer-policy']).toBe('no-referrer');
   const currentInstallation = await simulatedInstallation(address);
   const otherInstallation = await simulatedInstallation(address);
   if (browserName === 'chromium') {
@@ -893,6 +904,7 @@ test('signs out only the current device', async ({
     ).toBe(404);
     const rejectedOrigins: Record<string, string>[] = [
       {},
+      { origin: 'null' },
       { origin: 'https://invalid.example' },
     ];
     for (const headers of rejectedOrigins) {
@@ -909,7 +921,13 @@ test('signs out only the current device', async ({
         value.request().method() === 'POST',
     );
     await signOut.click();
-    expect((await response).status()).toBe(303);
+    const signedOut = await response;
+    expect(
+      signedOut.status(),
+      signedOut.status() === 403 ? await signedOut.text() : undefined,
+    ).toBe(303);
+    expect(await signedOut.request().headerValue('origin')).toBe(origin);
+    expect(signedOut.headers().location).toBe('/');
     await expect(page).toHaveURL(origin + '/');
     expect(await installationIsActive(currentInstallation)).toBe(false);
     expect(await installationIsActive(otherInstallation)).toBe(true);
@@ -933,4 +951,53 @@ test('signs out only the current device', async ({
   } finally {
     await other.close();
   }
+});
+
+test('keeps Settings open and allows retry when sign-out fails', async ({
+  page,
+  baseURL,
+}) => {
+  const origin = requiredFixture(baseURL);
+  await openSettings(page, origin);
+  const endpoint = origin + '/api/auth/sign-out';
+  const release = Promise.withResolvers<undefined>();
+  await page.route(endpoint, async (route) => {
+    await release.promise;
+    await route.fulfill({ status: 403, json: { error: 'auth_failed' } });
+  });
+  const signOut = page.getByRole('button', {
+    name: deck.settings.signOut,
+    exact: true,
+  });
+  const submitted = page.waitForRequest(endpoint);
+  const click = signOut.click();
+  try {
+    expect((await submitted).isNavigationRequest()).toBe(false);
+    await expect(signOut).toBeDisabled();
+  } finally {
+    release.resolve(undefined);
+    await click;
+  }
+  await expect(
+    page.getByRole('alert').filter({ hasText: deck.settings.signOutFailed }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(origin + '/settings');
+  await expect(signOut).toBeEnabled();
+
+  await page.unroute(endpoint);
+  await page.route(origin + '/', (route) =>
+    route.fulfill({ status: 503, body: 'unavailable' }),
+  );
+  const retried = page.waitForRequest(
+    (value) => value.url() === endpoint && value.method() === 'POST',
+  );
+  await signOut.click();
+  await retried;
+  await expect(page).toHaveURL(origin + '/');
+  await expect(page.getByText('unavailable')).toBeVisible();
+  expect(
+    (await page.context().cookies(origin)).filter(({ name }) =>
+      name.endsWith('better-auth.session_token'),
+    ),
+  ).toHaveLength(0);
 });

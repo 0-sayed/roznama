@@ -92,6 +92,38 @@ export function SettingsView({
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [sheetFeedback, setSheetFeedback] = useState('');
+  const [signOutStatus, setSignOutStatus] = useState<
+    'idle' | 'pending' | 'error'
+  >('idle');
+
+  async function signOut() {
+    if (signOutStatus === 'pending') return;
+    setSignOutStatus('pending');
+    const body = new URLSearchParams({ installationId: '' });
+    try {
+      body.set(
+        'installationId',
+        localStorage.getItem(installationStorageKey) ?? '',
+      );
+    } catch {
+      // The server can still use the installation cookie.
+    }
+    try {
+      // Fetch preserves the Origin header under the no-referrer policy.
+      const response = await fetch('/api/auth/sign-out', {
+        method: 'POST',
+        credentials: 'same-origin',
+        redirect: 'manual',
+        body,
+      });
+      // The server's 303 is the success signal; the home page status is not.
+      if (response.type !== 'opaqueredirect')
+        throw new Error('Sign-out failed');
+      window.location.assign('/');
+    } catch {
+      setSignOutStatus('error');
+    }
+  }
 
   async function choose(next: Channel) {
     if (busy) return;
@@ -278,26 +310,21 @@ export function SettingsView({
             <div dir="ltr" className="settings-account">
               {email}
             </div>
-            <form
-              action="/api/auth/sign-out"
-              method="post"
-              onSubmit={({ currentTarget }) => {
-                const field =
-                  currentTarget.elements.namedItem('installationId');
-                if (!(field instanceof HTMLInputElement)) return;
-                try {
-                  field.value =
-                    localStorage.getItem(installationStorageKey) ?? '';
-                } catch {
-                  field.value = '';
-                }
-              }}
-            >
-              <input type="hidden" name="installationId" />
-              <button type="submit" className="onboarding-secondary">
+            <div>
+              <button
+                type="button"
+                className="onboarding-secondary"
+                onClick={() => void signOut()}
+                disabled={signOutStatus === 'pending'}
+              >
                 {copy.signOut}
               </button>
-            </form>
+              {signOutStatus === 'error' && (
+                <p role="alert" className="onboarding-error">
+                  {copy.signOutFailed}
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </div>
