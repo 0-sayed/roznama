@@ -19,6 +19,7 @@ import type {
   EffectEvidence,
   PortalGet,
   SnapshotResult,
+  SourceCoverage,
   SourceWarning,
   UqnObservation,
 } from './types';
@@ -51,10 +52,7 @@ interface WidgetRow {
   link: string | null;
 }
 
-interface UqnReadContext {
-  rssIds?: string[];
-  widgetCount?: number;
-  auditCursor?: string;
+interface UqnReadContext extends SourceCoverage {
   retained?: ReadonlyMap<string, UqnObservation>;
   auditIds?: readonly string[];
 }
@@ -135,13 +133,16 @@ function parseRss(text: string): RssRow[] {
   return rows;
 }
 
-function clauseDay(publication: Day, clause: string): Day | null {
-  const normalized = normalizeDigits(clause)
+function normalizeClause(clause: string) {
+  return normalizeDigits(clause)
     .normalize('NFKC')
     .replace(/[\u064b-\u065f\u0670]/gu, '')
     .replace(/\s+/gu, ' ')
-    .trim()
-    .replace(/[.。]$/u, '');
+    .trim();
+}
+
+function clauseDay(publication: Day, clause: string): Day | null {
+  const normalized = normalizeClause(clause).replace(/[.。]$/u, '');
   const body = normalized.replace(effectStart, '');
   if (body === normalized) return null;
   if (publicationEnd.test(body.replace(/^اعتبارا من /u, 'من ')))
@@ -515,10 +516,18 @@ async function detail(
     .get()
     .flatMap((text) => {
       const value = text.trim();
-      if (/^(?:يعمل|يدخل|تدخل|يبدأ)\s/u.test(value)) return [text];
-      const trailing =
-        /(?:^|[.،»]\s*)(و?يُ?عمل بها من تاريخ نشرها[.。]?)$/u.exec(value)?.[1];
-      return trailing ? [trailing] : [];
+      const normalized = normalizeClause(value);
+      if (
+        effectStart.test(normalized) ||
+        /^(?:يعمل|يدخل|تدخل|يبدأ)\s/u.test(value)
+      )
+        return [text];
+      const trailing = /[.،»]\s*(و?يُ?عمل بها\s+[^.。]+[.。]?)$/u.exec(
+        value,
+      )?.[1];
+      return trailing && effectStart.test(normalizeClause(trailing))
+        ? [trailing]
+        : [];
     });
   const subtitle = $('.ummalqura-article-details .article-subtitle')
     .first()
@@ -642,15 +651,26 @@ export async function readUqn(
         ),
       );
     let auditCursor = context.auditCursor;
+    let staleRepairCursor = context.staleRepairCursor;
     const audit = context.auditIds?.slice(0, 2) ?? [];
     const stale = [...(context.retained?.values() ?? [])]
       .filter((item) => item.detailParserVersion !== detailParserVersion)
-      .map(({ externalId }) => externalId);
-    for (const id of new Set([...audit, ...stale.slice(0, 12)])) {
+      .map(({ externalId }) => externalId)
+      .sort();
+    const staleStart = Math.max(
+      0,
+      stale.findIndex((id) => id > (staleRepairCursor ?? '')),
+    );
+    const staleBatch = new Set(
+      [...stale.slice(staleStart), ...stale.slice(0, staleStart)].slice(0, 12),
+    );
+    for (const id of new Set([...audit, ...staleBatch])) {
       if (candidates.has(id)) {
         if (audit.includes(id)) auditCursor = id;
+        if (staleBatch.has(id)) staleRepairCursor = id;
         continue;
       }
+      let stop = false;
       try {
         items.push(
           await detail(
@@ -664,9 +684,15 @@ export async function readUqn(
       } catch (error) {
         if (!(error instanceof PortalFailure)) throw error;
         if (error.code === 'request_limit') break;
-        if (error.status !== 404 && error.status !== 410) throw error;
+        if (error.status !== 404 && error.status !== 410) {
+          if (!stale.includes(id)) throw error;
+          warnings.add('stale_detail_skipped');
+          stop = error.retryAt !== undefined;
+        }
       }
       if (audit.includes(id)) auditCursor = id;
+      if (staleBatch.has(id)) staleRepairCursor = id;
+      if (stop) break;
     }
     for (const item of items) {
       if (!item.taxonomyId) warnings.add('unknown_taxonomy');
@@ -680,6 +706,7 @@ export async function readUqn(
         rssIds: rss.map(({ id }) => id),
         widgetCount: widgets.size,
         ...(auditCursor ? { auditCursor } : {}),
+        ...(staleRepairCursor ? { staleRepairCursor } : {}),
       },
     };
   } catch (error) {

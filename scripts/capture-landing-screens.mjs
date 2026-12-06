@@ -1,10 +1,5 @@
 import { spawnSync } from 'node:child_process';
 
-const {
-  GOOGLE_CLIENT_ID: _id,
-  GOOGLE_CLIENT_SECRET: _secret,
-  ...environment
-} = process.env;
 const result = spawnSync(
   'pnpm',
   [
@@ -15,7 +10,9 @@ const result = spawnSync(
   ],
   {
     env: {
-      ...environment,
+      ...process.env,
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
       ROZNAMA_FIXTURE_CLOCK: '2026-12-06T09:00:00+03:00',
       T011_CAPTURE: '1',
     },

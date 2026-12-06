@@ -1543,7 +1543,8 @@ time,
     animation-delay: -12s;
   }
 
-  .landing-phone:is(:hover, :focus-within, [data-paused='true'])
+  .landing-phone[data-playback='paused'] :is(.landing-phone-slide, img),
+  .landing-phone[data-playback='auto']:is(:hover, :focus-within)
     :is(.landing-phone-slide, img) {
     animation-play-state: paused;
   }

@@ -8,7 +8,7 @@ Apply the client visual identity and restore category-filtered Umm Al-Qura resul
 
 - Apply the green dark palette to the app, brand assets, and sign-in email. Remove the device theme preference.
 - Use «روزنامة الأنظمة السعودية» and «أنشئ روزنامتي». Animate real fixture screens in the landing hero.
-- Parse the live gazette detail format and reprocess retained rows with the old parser.
+- Parse the live gazette detail format and reparse retained rows with parser v2.
 
 ## Exclusions
 

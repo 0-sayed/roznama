@@ -700,6 +700,13 @@ test('the phone demo scrolls, pauses, and shows one static screen with reduced m
   await page.keyboard.press('Enter');
   await page.getByRole('heading', { level: 1 }).click();
   await expect(screen).toHaveCSS('animation-play-state', 'paused');
+  const play = demo.getByRole('button', { name: 'تشغيل عرض الشاشات' });
+  await play.focus();
+  await page.keyboard.press('Enter');
+  await expect(
+    demo.getByRole('button', { name: 'إيقاف عرض الشاشات' }),
+  ).toBeFocused();
+  await expect(screen).toHaveCSS('animation-play-state', 'running');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await expect(demo.getByRole('button')).toHaveCount(0);
   await expect(demo.getByRole('img')).toHaveCount(1);

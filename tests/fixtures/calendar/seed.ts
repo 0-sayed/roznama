@@ -120,6 +120,11 @@ export async function seedCalendar(
       const title = demoTitles?.[name] ?? 'سجل اختباري ' + name;
       const url = 'https://official.invalid/ar/' + itemId;
       itemIds.push(itemId);
+      if (demoTitles) {
+        await tx.delete(sourceChanges).where(eq(sourceChanges.itemId, itemId));
+        await tx.delete(events).where(eq(events.sourceItemId, itemId));
+        await tx.delete(sourceItems).where(eq(sourceItems.id, itemId));
+      }
       await tx.insert(sourceItems).values({
         id: itemId,
         sourceId: evidence.source,

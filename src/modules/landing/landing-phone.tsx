@@ -12,9 +12,12 @@ const screens = [
 ] as const;
 
 export function LandingPhone() {
-  const [paused, setPaused] = useState(false);
+  const [playback, setPlayback] = useState<'auto' | 'paused' | 'playing'>(
+    'auto',
+  );
+  const paused = playback === 'paused';
   return (
-    <figure className="landing-phone" data-paused={paused}>
+    <figure className="landing-phone" data-playback={playback}>
       <div className="landing-phone-frame">
         <div className="landing-phone-screen">
           {screens.map(([name, alt]) => (
@@ -35,7 +38,7 @@ export function LandingPhone() {
         className="landing-phone-control"
         aria-label={paused ? 'تشغيل عرض الشاشات' : 'إيقاف عرض الشاشات'}
         onClick={() => {
-          setPaused((value) => !value);
+          setPlayback((value) => (value === 'paused' ? 'playing' : 'paused'));
         }}
       >
         {paused ? (

@@ -4,6 +4,8 @@ import { expect, test, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import { renderLoginCodeEmail } from '../../src/modules/auth/login-code-email';
 import { eventHref } from '../../src/modules/calendar/event-link';
+import { getPool } from '../../src/server/db/client';
+import { assertSafeTestDatabaseUrl } from '../../src/server/db/test-safety';
 import { requiredFixture } from '../fixtures/calendar/seed';
 import {
   blockExternalBrowserRequests,
@@ -134,29 +136,49 @@ test('captures the public demo screens from the private fixture app', async ({
     serviceWorkers: 'block',
   });
   const email = 'demo@example.test';
-  const seed = await seedCalendarBrowser(
-    'populated',
-    new Date(requiredFixture(process.env.ROZNAMA_FIXTURE_CLOCK)),
-    {
-      todayA: 'مذكرة تعاون في الخدمات الرقمية',
-      todayB: 'مذكرة تفاهم في تبادل البيانات',
-      known: 'تعديل لائحة تنظيمية',
-      unknown: 'مذكرة تعاون في التدريب المهني',
-      boundary: 'مذكرة تفاهم بشأن تطوير الخدمات',
-      tooOld: 'مذكرة تعاون بشأن التدريب',
-      otherMonth: 'مذكرة تعاون في دعم المنشآت',
-      unclassified: 'قرار بشأن الخدمات المشتركة',
-      excluded: 'مرسوم بشأن الاتفاقيات',
-      sameDay: 'مشروع لائحة لحماية المستهلك',
-      disabled: 'مشروع قواعد الإفصاح',
-      closed: 'مشروع ضوابط الخدمات الرقمية',
-      revision: 'مشروع لائحة لحوكمة البيانات',
-      sector: 'مشروع تنظيم المنصات الرقمية',
-    },
-  );
+  const lock = await getPool(
+    assertSafeTestDatabaseUrl(
+      process.env.TEST_DATABASE_URL,
+      process.env.DATABASE_URL,
+    ),
+  ).connect();
+  let seed: Awaited<ReturnType<typeof seedCalendarBrowser>> | undefined;
   try {
+    // The stable fixture IDs and demo account are shared across capture runs.
+    await expect
+      .poll(
+        async () => {
+          const { rows } = await lock.query<{ locked: boolean }>(
+            'select pg_try_advisory_lock(71011) as locked',
+          );
+          return rows[0]?.locked;
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(true);
+    seed = await seedCalendarBrowser(
+      'populated',
+      new Date(requiredFixture(process.env.ROZNAMA_FIXTURE_CLOCK)),
+      {
+        todayA: 'مذكرة تعاون في الخدمات الرقمية',
+        todayB: 'مذكرة تفاهم في تبادل البيانات',
+        known: 'تعديل لائحة تنظيمية',
+        unknown: 'مذكرة تعاون في التدريب المهني',
+        boundary: 'مذكرة تفاهم بشأن تطوير الخدمات',
+        tooOld: 'مذكرة تعاون بشأن التدريب',
+        otherMonth: 'مذكرة تعاون في دعم المنشآت',
+        unclassified: 'قرار بشأن الخدمات المشتركة',
+        excluded: 'مرسوم بشأن الاتفاقيات',
+        sameDay: 'مشروع لائحة لحماية المستهلك',
+        disabled: 'مشروع قواعد الإفصاح',
+        closed: 'مشروع ضوابط الخدمات الرقمية',
+        revision: 'مشروع لائحة لحوكمة البيانات',
+        sector: 'مشروع تنظيم المنصات الرقمية',
+      },
+    );
     await blockExternalBrowserRequests(context, origin);
     await mkdir(destination, { recursive: true });
+    if (evidence) await mkdir(evidence, { recursive: true });
     await removeCalendarUser(email);
     const page = await context.newPage();
 
@@ -234,11 +256,17 @@ test('captures the public demo screens from the private fixture app', async ({
       await capture(page, 'email');
     }
   } finally {
-    await context.close();
     try {
-      await removeCalendarUser(email);
+      await context.close();
+      if (seed) {
+        try {
+          await removeCalendarUser(email);
+        } finally {
+          await seed.cleanup();
+        }
+      }
     } finally {
-      await seed.cleanup();
+      lock.release(true);
     }
   }
 });

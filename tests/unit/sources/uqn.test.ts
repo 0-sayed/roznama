@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
-import { createPortalGet } from '../../../src/modules/sources/http';
+import {
+  createPortalGet,
+  PortalFailure,
+} from '../../../src/modules/sources/http';
 import { corroborateEffect, readUqn } from '../../../src/modules/sources/uqn';
 import type { PortalGet } from '../../../src/modules/sources/types';
 
@@ -41,6 +44,7 @@ it('includes a newly observed row inserted between known RSS identities', async 
 function portal(
   options: {
     detail?: string;
+    detailText?: string;
     rss?: string;
     widget?: string;
     inForce?: string;
@@ -53,7 +57,8 @@ function portal(
     let body: string;
     if (path === '/rssfeed/21') body = options.rss ?? fixture('rss.xml');
     else if (path.startsWith('/decisions-and-regulations/'))
-      body = fixture(options.detail ?? 'detail-4002491.html');
+      body =
+        options.detailText ?? fixture(options.detail ?? 'detail-4002491.html');
     else if (path.startsWith('/decisions/'))
       body = fixture(
         page === '2' ? 'listing-page-2.html' : 'listing-page-1.html',
@@ -197,6 +202,106 @@ it.each([404, 410])(
     ).resolves.toMatchObject({ complete: false, reason: 'http_error' });
   },
 );
+
+it.each(['', 'قرار بشأن اللائحة. '])(
+  'collects an optional-waw interval after %j and corroborates the date',
+  async (prefix) => {
+    const clause = 'ويعمل بها بعد مضي ١٨٠ يوماً من تاريخ نشرها.';
+    const detailText = fixture('detail-4002491.html').replace(
+      /<p>\s*يعمل بهذا القرار[^<]+<\/p>/u,
+      `<p>${prefix}${clause}</p>`,
+    );
+    await expect(readUqn(portal({ detailText }), {})).resolves.toMatchObject({
+      complete: true,
+      items: [{ effect: { state: 'verified', clause, date: '2027-05-26' } }],
+    });
+  },
+);
+
+it('keeps current publications and other repairs when a stale detail returns 500', async () => {
+  const fallback = portal();
+  const first = await readUqn(fallback, {});
+  const item = first.complete && first.items[0];
+  if (!item || item.source !== 'uqn') throw Error('Missing UQN fixture');
+  const failedId = '4002490';
+  const repairedId = '4002492';
+  const retained = new Map(
+    [failedId, repairedId].map((externalId) => [
+      externalId,
+      {
+        ...item,
+        externalId,
+        officialUrl: item.officialUrl.replace(item.externalId, externalId),
+        detailParserVersion: 1,
+      },
+    ]),
+  );
+  const get: PortalGet = (url, validators) =>
+    url.pathname.endsWith('/' + failedId)
+      ? Promise.reject(new PortalFailure('upstream_error', undefined, 500))
+      : fallback(url, validators);
+  await expect(
+    readUqn(get, { retained, auditIds: [failedId] }),
+  ).resolves.toMatchObject({
+    complete: true,
+    warnings: expect.arrayContaining(['stale_detail_skipped']),
+    items: [
+      { externalId: item.externalId },
+      { externalId: repairedId, detailParserVersion: 2 },
+    ],
+  });
+  await expect(
+    readUqn(get, {
+      retained: new Map([...retained, [item.externalId, item]]),
+      rssIds: [item.externalId],
+      auditIds: [failedId],
+    }),
+  ).resolves.toMatchObject({
+    complete: true,
+    items: [{ externalId: repairedId }],
+  });
+});
+
+it('rotates the bounded stale detail batch past repeated failures', async () => {
+  const fallback = portal();
+  const first = await readUqn(fallback, {});
+  const item = first.complete && first.items[0];
+  if (!item || item.source !== 'uqn') throw Error('Missing UQN fixture');
+  const retained = new Map(
+    Array.from({ length: 13 }, (_, index) => {
+      const externalId = String(4002300 + index);
+      return [
+        externalId,
+        {
+          ...item,
+          externalId,
+          officialUrl: item.officialUrl.replace(item.externalId, externalId),
+          detailParserVersion: 1,
+        },
+      ];
+    }),
+  );
+  const get: PortalGet = (url, validators) =>
+    /\/40023(?!12$)/u.test(url.pathname)
+      ? Promise.reject(new PortalFailure('upstream_error', undefined, 500))
+      : fallback(url, validators);
+  const failed = await readUqn(get, { retained });
+  expect(failed).toMatchObject({
+    complete: true,
+    coverage: { staleRepairCursor: '4002311' },
+    items: [{ externalId: item.externalId }],
+  });
+  if (!failed.complete) throw Error('Missing completed snapshot');
+  await expect(
+    readUqn(get, {
+      ...failed.coverage,
+      retained: new Map([...retained, [item.externalId, item]]),
+    }),
+  ).resolves.toMatchObject({
+    complete: true,
+    items: [{ externalId: '4002312', detailParserVersion: 2 }],
+  });
+});
 
 it('keeps PDF-only publication without opening the attachment', async () => {
   const get = portal({ detail: 'detail-pdf-only.html' });

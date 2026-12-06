@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { eventHref } from '../../src/modules/calendar/event-link';
 import { addDays, riyadhDay } from '../../src/modules/sources/dates';
 import {
   requiredFixture,
@@ -695,7 +696,6 @@ test('month view uses Riyadh defaults, dates and the selected agenda', async ({
 
 test('detail shows legal evidence, consultation actions and stable calendar links', async ({
   page,
-  context,
   baseURL,
 }, testInfo) => {
   const { today, records } = await openCalendar(
@@ -742,22 +742,27 @@ test('detail shows legal evidence, consultation actions and stable calendar link
   await expect(official).toHaveAttribute('href', unknown.url);
   await expectRtlIcon(official, 'arrowUpLeft');
   await capture(page, testInfo, 'detail-unknown');
-  const direct = await context.newPage();
-  const response = await direct.goto(stableLink);
+  const response = await page.goto(stableLink);
   await expect(
-    direct.getByRole('heading', { name: unknown.title }),
+    page.getByRole('heading', { name: unknown.title }),
   ).toBeVisible();
   expect(response?.headers()['cache-control']).toContain('no-store');
   expect(response?.headers()['cache-control']).not.toContain('public');
-  await direct.close();
   await page.getByRole('link', { name: 'رجوع' }).click();
-  await page.getByRole('link', { name: 'الشهر', exact: true }).click();
-  const agenda = page.locator('section[data-day="' + today + '"]');
-  await agenda
+  const month = page.getByRole('link', { name: 'الشهر', exact: true });
+  await month.click();
+  // The outgoing list also contains today's effective-date link.
+  await expect(month).toHaveAttribute('aria-current', 'page');
+  const effect = requiredFixture(records.knownEffect);
+  const effectLink = page
+    .locator('section[data-day="' + today + '"]')
     .getByRole('link', {
-      name: new RegExp(requiredFixture(records.knownEffect).title),
-    })
-    .click();
+      name: new RegExp(effect.title),
+    });
+  const effectHref = eventHref(effect.id);
+  await expect(effectLink).toHaveAttribute('href', effectHref);
+  await effectLink.click();
+  await expect(page).toHaveURL(effectHref);
   await expect(page.getByText('أساس التاريخ')).toBeVisible();
   await capture(page, testInfo, 'detail');
 
