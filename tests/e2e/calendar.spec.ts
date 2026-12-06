@@ -847,6 +847,11 @@ test('source chips filter list, reminders, month dots and deadline without losin
     'populated',
   );
   await page.setViewportSize({ width: 320, height: 844 });
+  await expect(
+    page
+      .getByRole('navigation', { name: 'الفترة' })
+      .getByRole('link', { name: 'القادمة', exact: true }),
+  ).toBeVisible();
   const group = page.getByRole('navigation', { name: 'مصدر الأحداث' });
   const all = group.getByRole('link', { name: 'الكل', exact: true });
   const gazette = group.getByRole('link', { name: 'أم القرى', exact: true });

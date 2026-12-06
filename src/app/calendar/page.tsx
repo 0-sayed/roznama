@@ -209,7 +209,7 @@ export default async function CalendarPage({
         <div className="calendar-filters">
           {!month && (
             <CalendarChips
-              label={copy.title}
+              label={copy.tabsAria}
               items={[
                 {
                   label: copy.tabs.up,

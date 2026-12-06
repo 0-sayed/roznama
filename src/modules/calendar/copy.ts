@@ -3,6 +3,7 @@ export const calendarCopy = {
     title: 'روزنامتي',
     settingsAria: 'إعدادات روزنامتك',
     viewAria: 'طريقة العرض',
+    tabsAria: 'الفترة',
     view: {
       list: 'القائمة',
       month: 'الشهر',
