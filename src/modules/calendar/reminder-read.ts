@@ -50,6 +50,7 @@ export const readReminderPresentation: ReminderRead = async (
   const events = await readFilteredEvents(db, owner, {
     from,
     until: until ? addDays(until, 30) : undefined,
+    source: window?.source,
   });
   const cards = events.flatMap((event) =>
     leadSchedule(event, owner.choices)

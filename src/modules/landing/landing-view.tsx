@@ -2,7 +2,9 @@ import { SignInIcon } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
 import { HorizontalWordmark } from '../brand/wordmark';
 import { LegalLinks } from '../legal/legal-links';
+import { installedAppName } from '../pwa/copy';
 import { InstallFaq, InstallHeaderButton } from '../pwa/ui/install-provider';
+import { ThemeToggle } from '../theme/controls';
 import { landingCopy as copy } from './copy';
 import { DeletionNotice } from './deletion-notice';
 import { FaqItem } from './faq-item';
@@ -39,6 +41,7 @@ export function LandingView() {
             <SignInIcon size={20} aria-hidden="true" focusable="false" />
             <span>{copy.signIn}</span>
           </Link>
+          <ThemeToggle />
           <InstallHeaderButton />
         </div>
       </header>
@@ -94,7 +97,7 @@ export function LandingView() {
               <p>{answer}</p>
             </FaqItem>
           ))}
-          <InstallFaq title="كيف أثبّت روزنامة؟" />
+          <InstallFaq title={`كيف أثبّت ${installedAppName}؟`} />
         </section>
         <section className="landing-closing" aria-labelledby="landing-closing">
           <h2 id="landing-closing">{copy.closing.title}</h2>

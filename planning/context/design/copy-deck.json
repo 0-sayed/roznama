@@ -1,6 +1,8 @@
 {
   "shared": {
     "documentTitle": "روزنامة الأنظمة السعودية",
+    "installedAppName": "روزنامة الأنظمة",
+    "theme": { "title": "المظهر", "dark": "داكن", "light": "فاتح" },
     "backAria": "رجوع",
     "eventBadges": {
       "publish": "نشر",
@@ -318,14 +320,18 @@
       "month": "الشهر"
     },
     "tabs": {
-      "up": "الجاية",
+      "up": "القادمة",
       "past": "آخر 30 يوم"
     },
-    "noUpcoming": "ما فيه أحداث جاية في اختياراتك الحين.",
+    "sourceAria": "مصدر الأحداث",
+    "sources": { "all": "الكل", "uqn": "أم القرى", "istitlaa": "استطلاع" },
+    "noSourceInPeriod": "ما فيه أحداث من {source} في هذه الفترة.",
+    "noSourceOnDay": "ما فيه أحداث من {source} في هذا اليوم.",
+    "noUpcoming": "ما فيه أحداث قادمة في اختياراتك الحين.",
     "noRecent": "ما فيه أحداث في آخر 30 يوم.",
     "month": {
       "prevAria": "الشهر السابق",
-      "nextAria": "الشهر الجاي",
+      "nextAria": "الشهر القادم",
       "dayWithEventsAria": "{date}، أحداث: {count}",
       "weekdays": [
         "أحد",

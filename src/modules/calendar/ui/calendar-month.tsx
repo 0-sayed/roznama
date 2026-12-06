@@ -14,7 +14,7 @@ import {
   CalendarHeaderCell,
   I18nProvider,
 } from 'react-aria-components';
-import type { Day } from '../../sources/types';
+import type { Day, SourceId } from '../../sources/types';
 import { calendarCopy } from '../copy';
 import type { calendarDates } from '../dates';
 import { calendarMonthHref, monthInRange } from '../view';
@@ -27,6 +27,7 @@ interface MonthProps {
   month: string;
   initialDay: Day;
   focusOnMount: boolean;
+  source?: SourceId;
   days: Partial<
     Record<
       Day,
@@ -41,6 +42,7 @@ function MonthGrid({
   initialDay,
   focusOnMount,
   days,
+  source,
 }: MonthProps) {
   const [selected, setSelected] = useState(() => parseDate(initialDay));
   const [focused, setFocused] = useState(() => parseDate(initialDay));
@@ -51,7 +53,9 @@ function MonthGrid({
     const targetMonth = day.slice(0, 7);
     if (targetMonth === month) setFocused(date);
     else if (monthInRange(targetMonth))
-      router.push(calendarMonthHref(targetMonth, day), { scroll: false });
+      router.push(calendarMonthHref(targetMonth, day, source), {
+        scroll: false,
+      });
   }
   const agendaDay = selected.toString();
   const agenda = days[agendaDay];
@@ -125,7 +129,14 @@ function MonthGrid({
         {agenda.cards.length ? (
           agenda.cards.map((card) => <EventCard key={card.id} card={card} />)
         ) : (
-          <p className="onboarding-small">{copy.noEvents}</p>
+          <p className="onboarding-small">
+            {source
+              ? calendarCopy.calendar.noSourceOnDay.replace(
+                  '{source}',
+                  calendarCopy.calendar.sources[source],
+                )
+              : copy.noEvents}
+          </p>
         )}
       </CalendarDay>
     </>
@@ -133,7 +144,7 @@ function MonthGrid({
 }
 
 export function CalendarMonth(props: MonthProps) {
-  const { month, days, initialDay } = props;
+  const { month, days, initialDay, source } = props;
   const firstDay = parseDate(month + '-01');
   const first = days[firstDay.toString()];
   if (!first) throw new Error('Calendar month heading is missing');
@@ -148,7 +159,7 @@ export function CalendarMonth(props: MonthProps) {
       >
         {monthInRange(previous) && (
           <Link
-            href={calendarMonthHref(previous)}
+            href={calendarMonthHref(previous, undefined, source)}
             aria-label={prevAria}
             prefetch={false}
             scroll={false}
@@ -159,7 +170,7 @@ export function CalendarMonth(props: MonthProps) {
         <h2>{first.labels.month}</h2>
         {monthInRange(next) && (
           <Link
-            href={calendarMonthHref(next)}
+            href={calendarMonthHref(next, undefined, source)}
             aria-label={nextAria}
             prefetch={false}
             scroll={false}

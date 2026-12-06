@@ -56,7 +56,7 @@ test('early Chromium offer survives hydration and is consumed on tap', async ({
   await expect(root).toHaveAttribute('data-prompted', 'true');
   await headerButton(page).click();
   await expect(
-    sheet(page).getByText('ثبّت روزنامة من قائمة Chrome.'),
+    sheet(page).getByText('ثبّت روزنامة الأنظمة من قائمة Chrome.'),
   ).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(headerButton(page)).toBeFocused();
@@ -82,7 +82,7 @@ test('late Chromium offer and appinstalled update all install controls', async (
   await expect(card(page)).toHaveCount(0);
   await expect(headerButton(page)).toHaveCount(0);
   await page.goto('/');
-  await expect(page.getByText('كيف أثبّت روزنامة؟')).toHaveCount(0);
+  await expect(page.getByText('كيف أثبّت روزنامة الأنظمة؟')).toHaveCount(0);
 });
 
 test('Safari instructions, focus return and a fourteen-day card snooze', async ({

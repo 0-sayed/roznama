@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { requireSession } from '@/modules/auth/guards';
 import { calendarCopy } from '@/modules/calendar/copy';
+import { CalendarChips } from '@/modules/calendar/ui/calendar-chips';
 import {
   groupTimeline,
   orderTimeline,
@@ -32,10 +33,15 @@ import {
 } from '@/modules/calendar/ui/event-card';
 import { WelcomeCards } from '@/modules/calendar/ui/welcome-cards';
 import { calendarDates } from '@/modules/calendar/dates';
-import { calendarMonthHref, readCalendarView } from '@/modules/calendar/view';
+import {
+  calendarListHref,
+  calendarMonthHref,
+  readCalendarView,
+} from '@/modules/calendar/view';
 import { ForegroundBanner } from '@/modules/reminders/ui/foreground-banner';
 import { OnboardingShell } from '@/modules/preferences/ui/onboarding-shell';
 import { addDays, riyadhDay } from '@/modules/sources/dates';
+import type { SourceId } from '@/modules/sources/types';
 import { readSourceHealth } from '@/modules/sources/runner';
 import { getDb } from '@/server/db/client';
 import { readShellEnv } from '@/server/env/schema';
@@ -54,14 +60,19 @@ export default async function CalendarPage({
   if (!owner) redirect('/build');
   const now = new Date();
   const today = riyadhDay(now);
-  const upcoming = { from: today };
-  const recent = { from: addDays(today, -30), until: today };
   const params = await searchParams;
   const view = readCalendarView(params, today);
+  const { source } = view;
+  const upcoming = { from: today, source };
+  const recent = { from: addDays(today, -30), until: today, source };
   const month = view.mode === 'month';
   const tab = view.mode === 'list' ? view.tab : 'upcoming';
   const window =
-    view.mode === 'month' ? view.window : tab === 'recent' ? recent : upcoming;
+    view.mode === 'month'
+      ? { ...view.window, source }
+      : tab === 'recent'
+        ? recent
+        : upcoming;
   const [events, firstOther, secondOther, health, reminders, nextDeadline] =
     await Promise.all([
       readFilteredEvents(db, owner, window),
@@ -77,7 +88,7 @@ export default async function CalendarPage({
         now,
         window: tab === 'recent' ? upcoming : window,
       }),
-      month ? readNextCalendarDeadline(db, owner, today) : null,
+      month ? readNextCalendarDeadline(db, owner, today, source) : null,
     ]);
   const entries: TimelineEntry[] = [
     ...events.map((event) => ({ kind: 'event' as const, event })),
@@ -85,15 +96,26 @@ export default async function CalendarPage({
       ? []
       : reminders.cards.map((card) => ({ kind: 'reminder' as const, card }))),
   ];
-  const empty = month
-    ? entries.length === 0 && !firstOther && !secondOther
-    : entries.length === 0 && !firstOther && reminders.cards.length === 0;
+  const empty =
+    !source &&
+    entries.length === 0 &&
+    !firstOther &&
+    (month ? !secondOther : reminders.cards.length === 0);
   const copy = calendarCopy.calendar;
+  function sourceHref(next?: SourceId) {
+    if (view.mode === 'list') return calendarListHref(view.tab, next);
+    return calendarMonthHref(
+      params.month === view.month ? view.month : undefined,
+      params.day === view.selectedDay ? view.selectedDay : undefined,
+      next,
+    );
+  }
   let contents = (
     <CalendarList
       entries={orderTimeline(entries, tab)}
       today={today}
       tab={tab}
+      source={source}
     />
   );
   if (view.mode === 'month' && !empty) {
@@ -137,6 +159,7 @@ export default async function CalendarPage({
           days={days}
           initialDay={view.selectedDay}
           focusOnMount={params.day === view.selectedDay}
+          source={source}
         />
       </>
     );
@@ -144,6 +167,7 @@ export default async function CalendarPage({
   return (
     <OnboardingShell
       title={copy.title}
+      hideTitle
       layout="calendar"
       headerAction={
         <>
@@ -166,29 +190,50 @@ export default async function CalendarPage({
           <ForegroundBanner after={now.toISOString()} push />
         )}
         <CalendarStatus sources={health} />
-        {empty ? (
-          <CalendarEmpty healthy={calendarHealthy(health)} />
-        ) : (
-          <>
-            <nav className="calendar-mode" aria-label={copy.viewAria}>
-              <Link
-                href="/calendar"
-                aria-current={!month ? 'page' : undefined}
-                prefetch={false}
-              >
-                {copy.view.list}
-              </Link>
-              <Link
-                href={calendarMonthHref()}
-                aria-current={month ? 'page' : undefined}
-                prefetch={false}
-              >
-                {copy.view.month}
-              </Link>
-            </nav>
-            {contents}
-          </>
-        )}
+        <nav className="calendar-mode" aria-label={copy.viewAria}>
+          <Link
+            href={calendarListHref('upcoming', source)}
+            aria-current={!month ? 'page' : undefined}
+            prefetch={false}
+          >
+            {copy.view.list}
+          </Link>
+          <Link
+            href={calendarMonthHref(undefined, undefined, source)}
+            aria-current={month ? 'page' : undefined}
+            prefetch={false}
+          >
+            {copy.view.month}
+          </Link>
+        </nav>
+        <div className="calendar-filters">
+          {!month && (
+            <CalendarChips
+              label={copy.title}
+              items={[
+                {
+                  label: copy.tabs.up,
+                  href: calendarListHref('upcoming', source),
+                  selected: tab === 'upcoming',
+                },
+                {
+                  label: copy.tabs.past,
+                  href: calendarListHref('recent', source),
+                  selected: tab === 'recent',
+                },
+              ]}
+            />
+          )}
+          <CalendarChips
+            label={copy.sourceAria}
+            items={([undefined, 'uqn', 'istitlaa'] as const).map((next) => ({
+              label: copy.sources[next ?? 'all'],
+              href: sourceHref(next),
+              selected: next === source,
+            }))}
+          />
+        </div>
+        {empty ? <CalendarEmpty healthy={calendarHealthy(health)} /> : contents}
       </div>
     </OnboardingShell>
   );

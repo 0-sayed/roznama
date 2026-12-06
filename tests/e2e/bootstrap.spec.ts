@@ -34,12 +34,15 @@ test('Arabic bootstrap shell and metadata', async ({
     'href',
     '/icons/apple-touch-icon.png?v=t011',
   );
+  await expect(
+    page.locator('meta[name="apple-mobile-web-app-title"]'),
+  ).toHaveAttribute('content', 'روزنامة الأنظمة');
 
   const manifest = await request.get('/manifest.webmanifest');
   expect(manifest.status()).toBe(200);
   expect(await manifest.json()).toMatchObject({
     name: 'روزنامة الأنظمة السعودية',
-    short_name: 'روزنامة',
+    short_name: 'روزنامة الأنظمة',
     lang: 'ar',
     dir: 'rtl',
     start_url: '/',

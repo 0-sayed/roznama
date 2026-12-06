@@ -1,11 +1,15 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { calendarCopy } from '../../src/modules/calendar/copy';
 import { eventDetail } from '../../src/modules/calendar/event-detail';
 import type { CalendarEvent } from '../../src/modules/calendar/repository';
 import { EventDetail } from '../../src/modules/calendar/ui/event-detail';
 import type { SourceEvidence } from '../../src/modules/sources/types';
+
+vi.mock('../../src/modules/theme/controls', () => ({
+  ThemeToggle: () => null,
+}));
 
 const today = '2026-12-02';
 const clause = 'يُعمل به بعد مضي (180) يوماً من تاريخ نشره';

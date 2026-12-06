@@ -5,6 +5,35 @@ import {
   type TestInfo,
 } from '@playwright/test';
 
+export const themeContrastColors = {
+  dark: {
+    primary: 'rgb(76, 179, 131)',
+    onPrimary: 'rgb(6, 20, 15)',
+    surface: 'rgb(16, 28, 24)',
+    chip: 'rgb(27, 58, 45)',
+    chipInk: 'rgb(191, 227, 207)',
+  },
+  light: {
+    primary: 'rgb(23, 115, 75)',
+    onPrimary: 'rgb(242, 247, 244)',
+    surface: 'rgb(253, 254, 252)',
+    chip: 'rgb(220, 237, 227)',
+    chipInk: 'rgb(15, 77, 63)',
+  },
+} as const;
+
+export async function setDeviceTheme(
+  page: Page,
+  theme: 'light' | 'dark',
+  url = page.url(),
+) {
+  await page
+    .context()
+    .addCookies([
+      { name: 'roznama-theme', value: theme, url: new URL(url).origin },
+    ]);
+}
+
 interface ChoiceBorderMeasurement {
   row: 'ordinary' | 'select-all';
   border: string;
@@ -39,10 +68,7 @@ export async function expectSelectionContrast(
   colorScheme: 'light' | 'dark',
   chips = false,
 ) {
-  const primary = 'rgb(76, 179, 131)';
-  const surface = 'rgb(16, 28, 24)';
-  const chip = 'rgb(27, 58, 45)';
-  const chipInk = 'rgb(191, 227, 207)';
+  const { primary, surface, chip, chipInk } = themeContrastColors[colorScheme];
   const states = await controls.evaluateAll((nodes) =>
     nodes.map((node) => {
       const style = getComputedStyle(node);
@@ -100,6 +126,14 @@ const badgeColors: Record<string, readonly [string, string]> = {
   publication: ['rgb(27, 58, 45)', 'rgb(145, 214, 175)'],
   consultation_open: ['rgb(22, 39, 33)', 'rgb(157, 179, 169)'],
 };
+const lightDeadlineBadge = ['rgb(231, 238, 220)', 'rgb(64, 85, 39)'] as const;
+const lightBadgeColors: typeof badgeColors = {
+  consultation_close: lightDeadlineBadge,
+  reminder: lightDeadlineBadge,
+  effective: ['rgb(15, 77, 63)', 'rgb(242, 247, 244)'],
+  publication: ['rgb(220, 237, 227)', 'rgb(23, 98, 72)'],
+  consultation_open: ['rgb(238, 244, 240)', 'rgb(85, 104, 95)'],
+};
 
 export async function expectEventBadgeContrast(
   badges: Locator,
@@ -124,7 +158,9 @@ export async function expectEventBadgeContrast(
     [...kinds].sort(),
   );
   const ratios = styles.map(({ kind, text, fill, weight, radius, shadow }) => {
-    const colors = badgeColors[kind];
+    const colors = (colorScheme === 'light' ? lightBadgeColors : badgeColors)[
+      kind
+    ];
     if (!colors) throw new Error('Unexpected event badge: ' + kind);
     const [badgeFill, badgeText] = colors;
     expect(text, kind).toBe(badgeText);
@@ -188,8 +224,10 @@ async function readUncheckedChoiceBorders(
 
 export async function expectBuilderChoiceContrast(page: Page, info: TestInfo) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
+    await setDeviceTheme(page, colorScheme);
+    await page.reload();
+    await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
+    const palette = themeContrastColors[colorScheme];
     const measurements = await readUncheckedChoiceBorders(page);
     await info.attach('unchecked-choice-contrast-' + colorScheme, {
       body: JSON.stringify(measurements),
@@ -242,13 +280,13 @@ export async function expectBuilderChoiceContrast(page: Page, info: TestInfo) {
         height,
       } = choice;
       expect(height).toBeGreaterThanOrEqual(44);
-      expect(text).toBe('rgb(191, 227, 207)');
+      expect(text).toBe(palette.chipInk);
       expect(weight).toBe('600');
       expect(edgeWidth).toBe('3px');
-      expect(mark).toBe('rgb(6, 20, 15)');
-      expect(markFill).toBe('rgb(76, 179, 131)');
+      expect(mark).toBe(palette.onPrimary);
+      expect(markFill).toBe(palette.primary);
       expect(contrastRatio(fill, first.background)).toBeGreaterThan(1);
-      expect(fill).toBe('rgb(27, 58, 45)');
+      expect(fill).toBe(palette.chip);
       expect(contrastRatio(text, fill)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(mark, markFill)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(edge, fill)).toBeGreaterThanOrEqual(3);

@@ -158,7 +158,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await screenshot('focus');
           const install = page
             .locator('summary')
-            .filter({ hasText: 'كيف أثبّت روزنامة؟' });
+            .filter({ hasText: 'كيف أثبّت روزنامة الأنظمة؟' });
           await install.click();
           await expect(install.locator('..').getByRole('list')).toBeVisible();
           await screenshot('install');
