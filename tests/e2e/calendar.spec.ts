@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { eventHref } from '../../src/modules/calendar/event-link';
 import { addDays, riyadhDay } from '../../src/modules/sources/dates';
 import {
   requiredFixture,
@@ -202,7 +203,7 @@ if (process.env.T003_DETECTOR === '1') {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByRole('link', { name: 'وسّع اختياراتك' }).click();
       await expect(
-        page.getByRole('heading', { name: 'سوّ روزنامتك' }),
+        page.getByRole('heading', { name: 'أنشئ روزنامتك' }),
       ).toBeVisible();
       await detectLivePage(page, 'build');
       expect([...blockedUrls]).toEqual([]);
@@ -471,7 +472,7 @@ for (const scenario of [
         await expect(link).toHaveAttribute('href', '/build');
         await link.click();
         await expect(
-          page.getByRole('heading', { name: 'سوّ روزنامتك' }),
+          page.getByRole('heading', { name: 'أنشئ روزنامتك' }),
         ).toBeVisible();
         expect(await calendarPreferences(email)).toEqual(before);
       }
@@ -479,7 +480,7 @@ for (const scenario of [
   );
 }
 
-test('matches prototype month controls and detail rows in both themes', async ({
+test('keeps dark month controls and detail rows for either OS preference', async ({
   page,
   baseURL,
 }, testInfo) => {
@@ -492,6 +493,10 @@ test('matches prototype month controls and detail rows in both themes', async ({
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto('/calendar');
+    await expect(page.locator('.calendar-card-title').first()).toHaveCSS(
+      'font-family',
+      /Noto Naskh Arabic/,
+    );
     await expectSelectionContrast(
       page.locator('.calendar-mode a'),
       colorScheme,
@@ -526,17 +531,10 @@ test('matches prototype month controls and detail rows in both themes', async ({
     await expectRtlIcon(next, 'caretLeft');
     const day = page.locator('[data-cell-day]:not([data-selected])').first();
     await expect(day).toHaveCSS('border-top-width', '0px');
-    const agenda = page.locator(`section[data-day="${today}"]`);
     const marker = dayCell(page, today)
       .locator('.calendar-cell-dots span')
       .first();
-    const deadlineBadge = agenda
-      .locator('[data-badge="consultation_close"]')
-      .first();
-    await expect(marker).toHaveCSS(
-      'background-color',
-      await deadlineBadge.evaluate((badge) => getComputedStyle(badge).color),
-    );
+    await expect(marker).toHaveCSS('background-color', 'rgb(76, 179, 131)');
     const markerColors = await marker.evaluate((dot) => {
       const cell = dot.closest('[data-selected]');
       if (!cell) throw new Error('Missing selected calendar cell');
@@ -698,7 +696,6 @@ test('month view uses Riyadh defaults, dates and the selected agenda', async ({
 
 test('detail shows legal evidence, consultation actions and stable calendar links', async ({
   page,
-  context,
   baseURL,
 }, testInfo) => {
   const { today, records } = await openCalendar(
@@ -745,22 +742,27 @@ test('detail shows legal evidence, consultation actions and stable calendar link
   await expect(official).toHaveAttribute('href', unknown.url);
   await expectRtlIcon(official, 'arrowUpLeft');
   await capture(page, testInfo, 'detail-unknown');
-  const direct = await context.newPage();
-  const response = await direct.goto(stableLink);
+  const response = await page.goto(stableLink);
   await expect(
-    direct.getByRole('heading', { name: unknown.title }),
+    page.getByRole('heading', { name: unknown.title }),
   ).toBeVisible();
   expect(response?.headers()['cache-control']).toContain('no-store');
   expect(response?.headers()['cache-control']).not.toContain('public');
-  await direct.close();
   await page.getByRole('link', { name: 'رجوع' }).click();
-  await page.getByRole('link', { name: 'الشهر', exact: true }).click();
-  const agenda = page.locator('section[data-day="' + today + '"]');
-  await agenda
+  const month = page.getByRole('link', { name: 'الشهر', exact: true });
+  await month.click();
+  // The outgoing list also contains today's effective-date link.
+  await expect(month).toHaveAttribute('aria-current', 'page');
+  const effect = requiredFixture(records.knownEffect);
+  const effectLink = page
+    .locator('section[data-day="' + today + '"]')
     .getByRole('link', {
-      name: new RegExp(requiredFixture(records.knownEffect).title),
-    })
-    .click();
+      name: new RegExp(effect.title),
+    });
+  const effectHref = eventHref(effect.id);
+  await expect(effectLink).toHaveAttribute('href', effectHref);
+  await effectLink.click();
+  await expect(page).toHaveURL(effectHref);
   await expect(page.getByText('أساس التاريخ')).toBeVisible();
   await capture(page, testInfo, 'detail');
 

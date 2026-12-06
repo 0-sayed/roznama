@@ -7,18 +7,15 @@ import sharp from 'sharp';
 const directory = new URL('../public/icons/', import.meta.url);
 const rootFavicon = new URL('../public/favicon.ico', import.meta.url);
 const brandDirectory = new URL('../public/brand/', import.meta.url);
-const navy = '#183B59';
-const cream = '#F7F5EF';
-const brass = '#F4BE72';
+const tile = '#101C18';
+const ink = '#E4EEE9';
+const accent = '#4CB383';
 const faviconSizes = [16, 32, 48];
 
 // Aref Ruqaa Bold: https://github.com/aliftype/aref-ruqaa (SIL OFL 1.1).
-// Both source files are version-pinned Fontsource subsets. Noto Sans Arabic
-// provides the Latin outlines: https://fontsource.org/fonts/noto-sans-arabic.
+// The source is a version-pinned Fontsource subset.
 const arabicSource = import.meta
   .resolve('@fontsource/aref-ruqaa/files/aref-ruqaa-arabic-700-normal.woff');
-const latinSource = import.meta
-  .resolve('@fontsource/noto-sans-arabic/files/noto-sans-arabic-latin-500-normal.woff');
 
 /** @param {Buffer} woff */
 function unpackWoff(woff) {
@@ -92,6 +89,16 @@ function place(run, box) {
   );
   const x = box.x - ((run.left + run.right) / 2) * scale;
   const y = box.y + ((run.top + run.bottom) / 2) * scale;
+  return placeRun(run, x, y, scale);
+}
+
+/**
+ * @param {ReturnType<typeof outline>} run
+ * @param {number} x
+ * @param {number} y
+ * @param {number} scale
+ */
+function placeRun(run, x, y, scale) {
   return `<g transform="translate(${x.toFixed(4)} ${y.toFixed(4)}) scale(${scale.toFixed(6)} ${(-scale).toFixed(6)})">${run.paths.join('')}</g>`;
 }
 
@@ -126,7 +133,7 @@ async function generateAppIcons(svg, smallFavicon) {
   /** @param {number} size */
   function render(size, opaque = false) {
     const icon = sharp(opaque ? squareSvg : svg).resize(size, size);
-    if (opaque) icon.flatten({ background: navy });
+    if (opaque) icon.flatten({ background: tile });
     return icon.png().toBuffer();
   }
 
@@ -155,34 +162,61 @@ async function generateAppIcons(svg, smallFavicon) {
 }
 
 export async function generateBrand() {
-  const [arabicBytes, latinBytes] = await Promise.all(
-    [arabicSource, latinSource].map((url) => readFile(new URL(url))),
-  );
+  const arabicBytes = await readFile(new URL(arabicSource));
   const arabic = new Font(new Face(new Blob(unpackWoff(arabicBytes))));
-  const latin = new Font(new Face(new Blob(unpackWoff(latinBytes))));
-  const name = place(outline(arabic, 'روزنامة'), {
+  const nameRun = outline(arabic, 'روزنامة');
+  const subtitleRun = outline(arabic, 'الأنظمة السعودية');
+  const name = place(nameRun, {
     x: 180,
-    y: 76,
-    width: 336,
-    height: 142,
+    y: 58,
+    width: 330,
+    height: 112,
   });
-  const roman = place(outline(latin, 'Roznama', 20), {
+  const subtitle = place(subtitleRun, {
     x: 180,
-    y: 160,
-    width: 132,
-    height: 19,
+    y: 151,
+    width: 342,
+    height: 72,
   });
-  /** @param {string} fill */
-  const wordmark = (fill) =>
-    Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="360" height="192" viewBox="0 0 360 192" role="img" aria-label="روزنامة الأنظمة"><g id="wordmark" fill="${fill}">${name}${roman}</g></svg>\n`,
-    );
+  const horizontalWidth = 432;
+  const baseline = 71;
+  const gap = 16;
+  const subtitleScale = 0.041;
+  const nameScale = 0.074;
+  const subtitleWidth = (subtitleRun.right - subtitleRun.left) * subtitleScale;
+  const nameWidth = (nameRun.right - nameRun.left) * nameScale;
+  const left = (horizontalWidth - subtitleWidth - gap - nameWidth) / 2;
+  const subtitleX = left - subtitleRun.left * subtitleScale;
+  const nameX = left + subtitleWidth + gap - nameRun.left * nameScale;
+  const horizontal =
+    placeRun(nameRun, nameX, baseline, nameScale) +
+    placeRun(subtitleRun, subtitleX, baseline, subtitleScale);
 
-  const standard = wordmark(navy);
-  const light = wordmark(cream);
-  const [standardPng, lightPng] = await Promise.all([
+  /**
+   * @param {string} fill
+   * @param {string} artwork
+   * @param {number} width
+   * @param {number} height
+   */
+  function wordmark(
+    fill,
+    artwork = name + subtitle,
+    width = 360,
+    height = 192,
+  ) {
+    return Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="روزنامة الأنظمة السعودية"><g id="wordmark" fill="${fill}">${artwork}</g></svg>\n`,
+    );
+  }
+
+  const standard = wordmark(ink);
+  const green = wordmark(accent);
+  const horizontalInk = wordmark(ink, horizontal, horizontalWidth, 96);
+  const horizontalAccent = wordmark(accent, horizontal, horizontalWidth, 96);
+  const [standardPng, greenPng, horizontalPng] = await Promise.all([
     sharp(standard).png().toBuffer(),
-    sharp(light).png().toBuffer(),
+    sharp(green).png().toBuffer(),
+    sharp(horizontalInk).png().toBuffer(),
   ]);
 
   const glyph = outline(arabic, 'ر');
@@ -196,7 +230,7 @@ export async function generateBrand() {
   /** @param {string} glyphMarkup */
   const iconArtwork = (glyphMarkup) =>
     Buffer.from(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128"><rect id="icon-background" width="128" height="128" rx="28" fill="${navy}"/><g fill="${cream}">${glyphMarkup}</g>${dot} fill="${brass}"/></svg>\n`,
+      `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128"><rect id="icon-background" width="128" height="128" rx="28" fill="${tile}"/><g fill="${accent}">${glyphMarkup}</g>${dot} fill="${accent}"/></svg>\n`,
     );
   const iconSvg = iconArtwork(initial);
   const smallFavicon = iconArtwork(
@@ -214,10 +248,13 @@ export async function generateBrand() {
     },
     wordmarks: {
       'roznama-wordmark.svg': standard,
-      'roznama-wordmark-light.svg': light,
+      'roznama-wordmark-accent.svg': green,
       'roznama-wordmark-mono.svg': wordmark('currentColor'),
       'roznama-wordmark@2x.png': standardPng,
-      'roznama-wordmark-light@2x.png': lightPng,
+      'roznama-wordmark-accent@2x.png': greenPng,
+      'roznama-wordmark-horizontal.svg': horizontalInk,
+      'roznama-wordmark-horizontal-accent.svg': horizontalAccent,
+      'roznama-wordmark-horizontal@2x.png': horizontalPng,
     },
   };
 }

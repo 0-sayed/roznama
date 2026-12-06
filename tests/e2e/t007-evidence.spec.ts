@@ -337,7 +337,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
           await fixture(baseURL, '/admin/state', { state });
           await page.goto('/admin');
           await expect(
-            page.getByRole('heading', { name: 'إدارة روزنامة' }),
+            page.getByRole('heading', {
+              name: 'إدارة روزنامة الأنظمة السعودية',
+            }),
           ).toBeVisible();
           await capture('admin-' + state);
         }

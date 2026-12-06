@@ -91,7 +91,7 @@ test.use({ trace: 'off' });
 
 for (const theme of ['light', 'dark'] as const) {
   test(
-    'T010 visual evidence in ' + theme,
+    'T010 visual evidence with OS preference ' + theme,
     async ({ browser, browserName, baseURL }, info) => {
       test.skip(
         process.env.T010_EVIDENCE_DIR !== evidence,
@@ -124,7 +124,7 @@ for (const theme of ['light', 'dark'] as const) {
             ? { width: 1440, height: 900 }
             : { width: 390, height: 844 },
           baseURL: origin,
-          colorScheme: theme === 'dark' ? 'light' : 'dark',
+          colorScheme: theme,
           locale: 'ar-SA',
           timezoneId: 'Asia/Riyadh',
           serviceWorkers: 'block',
@@ -135,9 +135,6 @@ for (const theme of ['light', 'dark'] as const) {
         let attemptedSignIn = false;
         try {
           await blockExternalBrowserRequests(context, origin);
-          await context.addCookies([
-            { name: 'roznama-theme', value: theme, url: origin },
-          ]);
           const page = await context.newPage();
           page.setDefaultTimeout(10_000);
           await page.addInitScript(() => {
@@ -159,9 +156,9 @@ for (const theme of ['light', 'dark'] as const) {
           );
           const capture = async (screen: string, fullPage = false) => {
             await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-            await expect(page.locator('html')).toHaveAttribute(
-              'data-theme',
-              theme,
+            await expect(page.locator('html')).toHaveCSS(
+              'color-scheme',
+              'dark',
             );
             const fits = await page.evaluate(async () => {
               await document.fonts.ready;

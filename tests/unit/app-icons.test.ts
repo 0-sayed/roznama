@@ -13,15 +13,15 @@ const pngSizes = {
   'apple-touch-icon.png': 180,
 };
 
-it('uses the light page background and declares separate icon purposes', () => {
+it('uses the client page background and declares separate icon purposes', () => {
   expect(manifest()).toMatchObject({
-    theme_color: '#F7F5EF',
-    background_color: '#F7F5EF',
+    theme_color: '#0A1411',
+    background_color: '#0A1411',
     icons: [
-      { src: '/icons/roznama-192.png?v=t010', purpose: 'any' },
-      { src: '/icons/roznama-512.png?v=t010', purpose: 'any' },
-      { src: '/icons/roznama-maskable-512.png?v=t010', purpose: 'maskable' },
-      { src: '/icons/roznama-monochrome.svg?v=t010', purpose: 'monochrome' },
+      { src: '/icons/roznama-192.png?v=t011', purpose: 'any' },
+      { src: '/icons/roznama-512.png?v=t011', purpose: 'any' },
+      { src: '/icons/roznama-maskable-512.png?v=t011', purpose: 'maskable' },
+      { src: '/icons/roznama-monochrome.svg?v=t011', purpose: 'monochrome' },
     ],
   });
 });
@@ -80,9 +80,9 @@ it('keeps every pixel of the maskable motif within the central safe circle', asy
     for (let x = 0; x < info.width; x++) {
       const pixel = (y * info.width + x) * info.channels;
       if (
-        data[pixel] === 0x18 &&
-        data[pixel + 1] === 0x3b &&
-        data[pixel + 2] === 0x59
+        data[pixel] === 0x10 &&
+        data[pixel + 1] === 0x1c &&
+        data[pixel + 2] === 0x18
       )
         continue;
       motifPixels++;
@@ -109,8 +109,11 @@ it('regenerates the checked-in logo and icon assets byte for byte', async () => 
     expect((await readIcon(filename)).equals(bytes), filename).toBe(true);
   }
   expect(Object.keys(wordmarks).sort()).toEqual([
-    'roznama-wordmark-light.svg',
-    'roznama-wordmark-light@2x.png',
+    'roznama-wordmark-accent.svg',
+    'roznama-wordmark-accent@2x.png',
+    'roznama-wordmark-horizontal-accent.svg',
+    'roznama-wordmark-horizontal.svg',
+    'roznama-wordmark-horizontal@2x.png',
     'roznama-wordmark-mono.svg',
     'roznama-wordmark.svg',
     'roznama-wordmark@2x.png',
@@ -122,15 +125,35 @@ it('regenerates the checked-in logo and icon assets byte for byte', async () => 
     expect(checkedIn.equals(asset), filename).toBe(true);
     if (filename.endsWith('.png')) {
       expect(await sharp(asset).metadata()).toMatchObject({
-        width: 360,
-        height: 192,
+        ...(filename.includes('horizontal')
+          ? { width: 432, height: 96 }
+          : { width: 360, height: 192 }),
         hasAlpha: true,
       });
     } else {
       const svg = asset.toString();
-      expect(svg).toContain('role="img" aria-label="روزنامة الأنظمة"');
+      expect(svg).toContain('role="img" aria-label="روزنامة الأنظمة السعودية"');
       expect(svg).toContain('<path');
       expect(svg).not.toMatch(/<text\b|font-family/u);
     }
   }
+});
+
+it('renders at least 12 pixels of subtitle ink at the smallest app header width', async () => {
+  const { wordmarks } = await generateBrand();
+  const { data, info } = await sharp(wordmarks['roznama-wordmark.svg'])
+    .resize({ width: 96 })
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const rows: number[] = [];
+  for (let y = Math.ceil((info.height * 118) / 192); y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      if (data.readUInt8((y * info.width + x) * info.channels + 3) >= 128) {
+        rows.push(y);
+        break;
+      }
+    }
+  }
+  expect(rows.length).toBeGreaterThanOrEqual(12);
 });

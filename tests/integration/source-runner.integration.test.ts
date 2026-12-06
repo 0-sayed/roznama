@@ -297,6 +297,78 @@ it('resumes the next UQN audit past missing pages without rewriting their retain
   });
 });
 
+it('commits new publications across runs while a stale UQN detail keeps returning 500', async () => {
+  expect((await job()).ok).toBe(true);
+  const [item] = await db
+    .select()
+    .from(sourceItems)
+    .where(eq(sourceItems.sourceId, 'uqn'));
+  if (item?.evidence.source !== 'uqn') throw Error('Missing UQN fixture');
+  const staleId = '4002490';
+  const detailPath = '/decisions-and-regulations/';
+  await db.insert(sourceItems).values({
+    ...item,
+    id: undefined,
+    externalId: staleId,
+    officialUrl: 'https://www.uqn.gov.sa' + detailPath + staleId,
+    evidence: { ...item.evidence, detailParserVersion: 1 },
+  });
+  const warn = vi.fn();
+  for (const [now, freshId] of [
+    [evening, '4002492'],
+    [new Date('2026-12-13T07:30:00+03:00'), '4002493'],
+  ] as const) {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.pathname === detailPath + staleId)
+        return new Response(null, { status: 500 });
+      if (url.pathname === detailPath + freshId) {
+        url.pathname = detailPath + item.externalId;
+        return portalFixtureFetch(url, init);
+      }
+      const response = await portalFixtureFetch(input, init);
+      if (url.pathname !== '/rssFeed/21') return response;
+      const body = await response.text();
+      const entry = /<item>[\s\S]*?<\/item>/.exec(body)?.[0];
+      if (!entry) throw Error('Missing RSS entry');
+      return new Response(
+        body.replace(entry, entry.replaceAll(item.externalId, freshId) + entry),
+      );
+    });
+    expect(
+      (
+        await job({
+          now: () => now,
+          getForSource: (source, signal) =>
+            getter(source, signal, source === 'uqn' ? fetch : undefined),
+          log: { ...log, warn },
+        })
+      ).sources.uqn,
+    ).toBe('succeeded');
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ warning: 'stale_detail_skipped' }),
+      'Source evidence warning',
+    );
+    warn.mockClear();
+    expect(
+      await db
+        .select()
+        .from(sourceItems)
+        .where(eq(sourceItems.externalId, freshId)),
+    ).toMatchObject([
+      { evidence: { detailParserVersion: 2 }, lastObservedAt: now },
+    ]);
+  }
+  expect(
+    await db
+      .select()
+      .from(sourceItems)
+      .where(eq(sourceItems.externalId, staleId)),
+  ).toMatchObject([
+    { evidence: { detailParserVersion: 1 }, lastObservedAt: morning },
+  ]);
+});
+
 it('commits an observed old closed row when its last stored schedule is active', async () => {
   const beforeClosure: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);

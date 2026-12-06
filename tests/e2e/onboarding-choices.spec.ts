@@ -56,7 +56,7 @@ test('reaches sign-in from home using only the keyboard', async ({ page }) => {
   await expect(
     page
       .locator('.onboarding-header')
-      .getByRole('img', { name: 'روزنامة الأنظمة' }),
+      .getByRole('img', { name: 'روزنامة الأنظمة السعودية' }),
   ).toBeVisible();
   await activateWithKeyboard(
     page,

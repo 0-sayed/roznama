@@ -1,6 +1,5 @@
 import type { MetadataRoute } from 'next';
 import { brandAssetUrl } from '../modules/brand/asset-url';
-import { themeColors } from '../modules/theme/preference';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -11,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: '/',
     scope: '/',
     display: 'standalone',
-    theme_color: themeColors.light,
-    background_color: themeColors.light,
+    theme_color: '#0A1411',
+    background_color: '#0A1411',
     icons: [
       {
         src: brandAssetUrl('/icons/roznama-192.png'),

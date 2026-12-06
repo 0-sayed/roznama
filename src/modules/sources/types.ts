@@ -31,12 +31,16 @@ export type SourceIssue =
   | 'invalid_date';
 
 export type SourceWarning =
-  'unknown_taxonomy' | 'unknown_effect' | 'invalid_date';
+  | 'unknown_taxonomy'
+  | 'unknown_effect'
+  | 'invalid_date'
+  | 'stale_detail_skipped';
 
 export interface SourceCoverage {
   rssIds?: string[];
   widgetCount?: number;
   auditCursor?: string;
+  staleRepairCursor?: string;
 }
 
 export interface EffectEvidence {

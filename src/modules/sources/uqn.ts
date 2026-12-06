@@ -19,6 +19,7 @@ import type {
   EffectEvidence,
   PortalGet,
   SnapshotResult,
+  SourceCoverage,
   SourceWarning,
   UqnObservation,
 } from './types';
@@ -30,9 +31,9 @@ const categoryIds = new Map<string, string>(
 const detailPath = uqnDetailPath;
 const rssFields = new Set(['guid', 'link', 'title', 'pubDate', 'category']);
 const tabs = ['قادمة', 'نافذة'] as const;
-const detailParserVersion = 1;
+const detailParserVersion = 2;
 const effectStart =
-  /^(?:(?:يعمل|يبدأ العمل) بهذا (?:القرار|النظام|المرسوم)|(?:يعمل|يبدأ العمل) بهذه (?:اللائحة|القواعد)|يدخل (?:هذا القرار|هذا النظام|هذا المرسوم) حيز النفاذ|تدخل هذه اللائحة حيز النفاذ)\s+/u;
+  /^(?:(?:يعمل|يبدأ العمل) بهذا (?:القرار|النظام|المرسوم)|(?:يعمل|يبدأ العمل) بهذه (?:اللائحة|القواعد)|و?يعمل بها|يدخل (?:هذا القرار|هذا النظام|هذا المرسوم) حيز النفاذ|تدخل هذه اللائحة حيز النفاذ)\s+/u;
 const publicationEnd = /^(?:من )?تاريخ نشر(?:ه|ها)(?: في الجريدة الرسمية)?$/u;
 
 interface RssRow {
@@ -51,10 +52,7 @@ interface WidgetRow {
   link: string | null;
 }
 
-interface UqnReadContext {
-  rssIds?: string[];
-  widgetCount?: number;
-  auditCursor?: string;
+interface UqnReadContext extends SourceCoverage {
   retained?: ReadonlyMap<string, UqnObservation>;
   auditIds?: readonly string[];
 }
@@ -135,13 +133,16 @@ function parseRss(text: string): RssRow[] {
   return rows;
 }
 
-function clauseDay(publication: Day, clause: string): Day | null {
-  const normalized = normalizeDigits(clause)
+function normalizeClause(clause: string) {
+  return normalizeDigits(clause)
     .normalize('NFKC')
     .replace(/[\u064b-\u065f\u0670]/gu, '')
     .replace(/\s+/gu, ' ')
-    .trim()
-    .replace(/[.。]$/u, '');
+    .trim();
+}
+
+function clauseDay(publication: Day, clause: string): Day | null {
+  const normalized = normalizeClause(clause).replace(/[.。]$/u, '');
   const body = normalized.replace(effectStart, '');
   if (body === normalized) return null;
   if (publicationEnd.test(body.replace(/^اعتبارا من /u, 'من ')))
@@ -387,10 +388,10 @@ async function detail(
     link ??
     old?.officialUrl ??
     origin + '/decisions-and-regulations/' + id;
+  const previous = old?.officialUrl === officialUrl ? old : undefined;
   const matching =
-    old?.officialUrl === officialUrl &&
-    old.detailParserVersion === detailParserVersion
-      ? old
+    previous?.detailParserVersion === detailParserVersion
+      ? previous
       : undefined;
   const response = await get(new URL(officialUrl), matching?.detailValidators);
   if (response.status === 304) {
@@ -446,22 +447,47 @@ async function detail(
     $('meta[property="article:published_time"]').attr('content'),
   );
   if (meta) published.push(meta);
-  const gregorian = raw(
-    $('main time[datetime], main [data-calendar="gregorian"]')
-      .first()
-      .attr('datetime') ?? $('main [data-calendar="gregorian"]').first().text(),
-  );
-  const hijri = raw($('main [data-calendar="hijri"]').first().text());
+  const printedDates = $(
+    '.ummalqura-article-details .meta-wrapper .date-item span',
+  )
+    .first()
+    .text()
+    .trim();
+  const visibleDates =
+    /^(\d{4})-(\d{1,2})-(\d{1,2})\s+الموافق\s+(\d{2}-\d{2}-\d{4})$/u.exec(
+      normalizeDigits(printedDates),
+    );
+  const gregorian =
+    raw(
+      $('main time[datetime], main [data-calendar="gregorian"]')
+        .first()
+        .attr('datetime') ??
+        $('main [data-calendar="gregorian"]').first().text(),
+    ) ??
+    visibleDates?.[4] ??
+    null;
+  const taggedHijri = raw($('main [data-calendar="hijri"]').first().text());
+  const hijri = taggedHijri ?? visibleDates?.slice(1, 4).join('-') ?? null;
+  const hijriDmy =
+    taggedHijri ??
+    (visibleDates
+      ? [
+          visibleDates[3]?.padStart(2, '0'),
+          visibleDates[2]?.padStart(2, '0'),
+          visibleDates[1],
+        ].join('/')
+      : null);
   const days = published.map((value) =>
     required(parseGregorian(value, 'detail')),
   );
   if (gregorian)
     days.push(
       required(
-        parseGregorian(gregorian, 'iso') ?? parseGregorian(gregorian, 'dmy'),
+        parseGregorian(gregorian, 'iso') ??
+          parseGregorian(gregorian.replaceAll('-', '/'), 'dmy'),
       ),
     );
-  if (hijri) days.push(required(fromUmmAlQura(hijri)));
+  if (hijriDmy) days.push(required(fromUmmAlQura(hijriDmy)));
   const publication = required(days[0]);
   if (
     days.some((day) => day !== publication) ||
@@ -469,21 +495,51 @@ async function detail(
     (widget?.publication && widget.publication !== publication)
   )
     throw new PortalFailure('partial');
-  const category = $('main nav a[href]')
+  const category = $(
+    'main nav a[href], .ummalqura-article-details .widget-title a.breadcrumbs-section[href]',
+  )
     .toArray()
-    .map((element) => categoryIds.get($(element).text().trim()))
+    .map((element) => {
+      const anchor = $(element);
+      const url = URL.parse(anchor.attr('href') ?? '', origin);
+      const slug =
+        url?.origin === origin &&
+        /^\/decisions\/([a-z-]+)\/?$/iu.exec(url.pathname)?.[1]?.toLowerCase();
+      if (slug && gazetteCategories.some(({ id }) => id === slug)) return slug;
+      return categoryIds.get(anchor.text().trim());
+    })
     .find((id) => id !== undefined);
   const clauses = $(
-    'main article .article-body p, main article .article-body li, main article [data-legal-content] p',
+    'main article .article-body p, main article .article-body li, main article [data-legal-content] p, .ummalqura-article-details #article-content :is(p, li)',
   )
     .map((_, node) => $(node).text())
     .get()
-    .filter((text) => /^(?:يعمل|يدخل|تدخل|يبدأ)\s/u.test(text.trim()));
+    .flatMap((text) => {
+      const value = text.trim();
+      const normalized = normalizeClause(value);
+      if (
+        effectStart.test(normalized) ||
+        /^(?:يعمل|يدخل|تدخل|يبدأ)\s/u.test(value)
+      )
+        return [text];
+      const trailing = /[.،»]\s*(و?يُ?عمل بها\s+[^.。]+[.。]?)$/u.exec(
+        value,
+      )?.[1];
+      return trailing && effectStart.test(normalizeClause(trailing))
+        ? [trailing]
+        : [];
+    });
+  const subtitle = $('.ummalqura-article-details .article-subtitle')
+    .first()
+    .text()
+    .trim();
+  const entity =
+    /^(?:قرار|أمر)\s+([^()]{2,100}?)\s+رقم\s*\(/u.exec(subtitle)?.[1] ?? null;
   const clause = clauses[0] ?? null;
   const portalDate = widget
     ? widget.portalDate
-    : matching?.publication === publication && matching.effect.clause === clause
-      ? matching.effect.portalDateRaw
+    : previous?.publication === publication && previous.effect.clause === clause
+      ? previous.effect.portalDateRaw
       : null;
   const multipleClauses = clauses.length > 1;
   const effect = makeEffect(publication, portalDate, clause, multipleClauses);
@@ -495,26 +551,26 @@ async function detail(
     taxonomyId:
       category ??
       rss?.category ??
-      (rss ? null : (matching?.taxonomyId ?? null)),
-    entity: null,
+      (rss ? null : (previous?.taxonomyId ?? null)),
+    entity,
     publication,
     publicationRaw: {
-      rss: rss?.date ?? matching?.publicationRaw.rss ?? null,
+      rss: rss?.date ?? previous?.publicationRaw.rss ?? null,
       gregorian,
       hijri,
       published: published[0] ?? null,
       modified: raw(nodes[0]?.dateModified),
       widget: widget
         ? widget.publicationRaw
-        : (matching?.publicationRaw.widget ?? null),
+        : (previous?.publicationRaw.widget ?? null),
       widgetHijri: widget
         ? widget.hijriRaw
-        : (matching?.publicationRaw.widgetHijri ?? null),
+        : (previous?.publicationRaw.widgetHijri ?? null),
     },
     detailParserVersion,
     detailValidators: response.validators,
     detailTaxonomy: category ?? null,
-    rssTaxonomy: rss ? rss.category : (matching?.rssTaxonomy ?? null),
+    rssTaxonomy: rss ? rss.category : (previous?.rssTaxonomy ?? null),
     multipleClauses,
     effect,
   };
@@ -595,11 +651,26 @@ export async function readUqn(
         ),
       );
     let auditCursor = context.auditCursor;
-    for (const id of context.auditIds?.slice(0, 2) ?? []) {
+    let staleRepairCursor = context.staleRepairCursor;
+    const audit = context.auditIds?.slice(0, 2) ?? [];
+    const stale = [...(context.retained?.values() ?? [])]
+      .filter((item) => item.detailParserVersion !== detailParserVersion)
+      .map(({ externalId }) => externalId)
+      .sort();
+    const staleStart = Math.max(
+      0,
+      stale.findIndex((id) => id > (staleRepairCursor ?? '')),
+    );
+    const staleBatch = new Set(
+      [...stale.slice(staleStart), ...stale.slice(0, staleStart)].slice(0, 12),
+    );
+    for (const id of new Set([...audit, ...staleBatch])) {
       if (candidates.has(id)) {
-        auditCursor = id;
+        if (audit.includes(id)) auditCursor = id;
+        if (staleBatch.has(id)) staleRepairCursor = id;
         continue;
       }
+      let stop = false;
       try {
         items.push(
           await detail(
@@ -613,9 +684,15 @@ export async function readUqn(
       } catch (error) {
         if (!(error instanceof PortalFailure)) throw error;
         if (error.code === 'request_limit') break;
-        if (error.status !== 404 && error.status !== 410) throw error;
+        if (error.status !== 404 && error.status !== 410) {
+          if (!stale.includes(id)) throw error;
+          warnings.add('stale_detail_skipped');
+          stop = error.retryAt !== undefined;
+        }
       }
-      auditCursor = id;
+      if (audit.includes(id)) auditCursor = id;
+      if (staleBatch.has(id)) staleRepairCursor = id;
+      if (stop) break;
     }
     for (const item of items) {
       if (!item.taxonomyId) warnings.add('unknown_taxonomy');
@@ -629,6 +706,7 @@ export async function readUqn(
         rssIds: rss.map(({ id }) => id),
         widgetCount: widgets.size,
         ...(auditCursor ? { auditCursor } : {}),
+        ...(staleRepairCursor ? { staleRepairCursor } : {}),
       },
     };
   } catch (error) {

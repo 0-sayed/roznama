@@ -110,20 +110,15 @@ test('server HTML reflects Google configuration before hydration', async ({
       if (!iconBox || !labelBox) throw new Error('Missing rendered branding');
       expect(iconBox.x).toBeGreaterThan(labelBox.x + labelBox.width);
 
-      for (const [colorScheme, background, border, ink] of [
-        [
-          'light',
-          'rgb(255, 255, 255)',
-          'rgb(116, 119, 117)',
-          'rgb(31, 31, 31)',
-        ],
-        ['dark', 'rgb(19, 19, 20)', 'rgb(142, 145, 143)', 'rgb(227, 227, 227)'],
-      ] as const) {
+      for (const colorScheme of ['light', 'dark'] as const) {
         await page.emulateMedia({ colorScheme });
-        await expect(google).toHaveCSS('background-color', background);
-        await expect(google).toHaveCSS('border-top-color', border);
+        await expect(google).toHaveCSS('background-color', 'rgb(16, 28, 24)');
+        await expect(google).toHaveCSS(
+          'border-top-color',
+          'rgb(157, 179, 169)',
+        );
         await expect(google).toHaveCSS('border-top-width', '1px');
-        await expect(google).toHaveCSS('color', ink);
+        await expect(google).toHaveCSS('color', 'rgb(228, 238, 233)');
       }
     }
   } finally {

@@ -27,6 +27,8 @@ Each entry records an owner decision or a pending default. Pending defaults guid
 | D21 | 2026-12-01 | decided | Send all lead-time reminders at 09:00 Asia/Riyadh on the target day: closing date minus 7, 3, or 1 day, and effective date minus 30, 14, 7, or 1 day. «24 ساعة» means 09:00 on the day before the closing date. Keep the prototype label. Apply no weekend shift. | The portals give dates without clock times. A morning send after the 07:30 fetch lets extensions cancel stale reminders first. Advice from Neon on 2026-12-01. |
 | D22 | 2026-12-05 | decided | Amend D11 for T010. Show install guidance in the WhatsApp, Instagram, and Facebook in-app browsers. Direct users to open Roznama in Safari or Chrome to install it. | Those browsers can open the site, while installation uses the system browser. |
 | D23 | 2026-12-05 | decided | Amend D13 for T010. Add a Google Calendar subscribe button beside Apple Calendar and keep the copy-link option. Both buttons use the existing read-only per-user feed. Keep the existing link rotation. | Users can add their selected dates to either calendar with the same feed. |
+| D24 | 2026-12-06 | decided | Use the client green palette in dark mode on every device. Remove the light and system themes. | The client approved one appearance to replace the paper, navy, and brass themes. |
+| D25 | 2026-12-06 | decided | Use «روزنامة الأنظمة السعودية» as the brand and «أنشئ روزنامتي» as the builder action. | The client approved the full name and the new Arabic action. |
 
 ## Open questions
 

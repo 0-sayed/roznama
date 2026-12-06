@@ -188,7 +188,7 @@ export async function simulatedAcceptance(id: string, eventId: string) {
       now,
       target: {
         eventId,
-        title: 'روزنامة الأنظمة',
+        title: 'روزنامة الأنظمة السعودية',
         body: 'تغيّر الموعد: موعد استطلاع تجريبي',
       },
     });

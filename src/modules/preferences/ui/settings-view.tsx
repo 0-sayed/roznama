@@ -23,7 +23,6 @@ import {
 } from '../../reminders/ui/setup-policy';
 import { usePushSetup } from '../../reminders/ui/use-push-setup';
 import { consultationSectors, gazetteCategories } from '../../sources/taxonomy';
-import { ThemeOptions, ThemeToggle } from '../../theme/controls';
 import type { Choices, SourceGroup } from '../choices';
 import { leadTimeLabel, onboardingCopy } from '../onboarding-copy';
 import { OnboardingShell } from './onboarding-shell';
@@ -232,7 +231,6 @@ export function SettingsView({
       title={copy.title}
       layout="settings"
       back="/calendar"
-      headerAction={<ThemeToggle />}
       actions={
         <>
           {channel === 'push' && (
@@ -328,7 +326,6 @@ export function SettingsView({
           </div>
         </div>
       </div>
-      <ThemeOptions />
       <InstallCard />
       <LegalLinks />
       <p className="onboarding-note">{copy.immediateNote}</p>

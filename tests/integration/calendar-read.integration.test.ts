@@ -13,6 +13,7 @@ import { saveChoices } from '../../src/modules/preferences/repository';
 import {
   events,
   preferences,
+  sourceItems,
   sources,
   users,
 } from '../../src/server/db/schema';
@@ -58,6 +59,40 @@ afterEach(async () => {
   await fixture?.cleanup();
   for (const id of [ownerId, otherId])
     await db.delete(users).where(eq(users.id, id));
+});
+
+test('replaces demo rows left behind by an interrupted capture', async () => {
+  const options = {
+    today: '2026-12-02',
+    now: new Date('2026-12-02T09:00:00+03:00'),
+    scenario: 'populated',
+  } as const;
+  const interrupted = await seedCalendar(db, {
+    ...options,
+    demoTitles: { todayA: 'First capture' },
+  });
+  try {
+    const restarted = await seedCalendar(db, {
+      ...options,
+      demoTitles: { todayA: 'Second capture' },
+    });
+    try {
+      expect(restarted.records.todayA).toMatchObject({
+        id: requiredFixture(interrupted.records.todayA).id,
+        title: 'Second capture',
+      });
+      expect(
+        await db
+          .select()
+          .from(sourceItems)
+          .where(eq(sourceItems.title, 'First capture')),
+      ).toEqual([]);
+    } finally {
+      await restarted.cleanup();
+    }
+  } finally {
+    await interrupted.cleanup();
+  }
 });
 
 test('filters by owner choices and bounds', async () => {

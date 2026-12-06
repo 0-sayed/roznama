@@ -37,11 +37,13 @@ export async function seedCalendar(
     now,
     scenario,
     classification,
+    demoTitles,
   }: {
     today: Day;
     now: Date;
     scenario: CalendarScenario;
     classification?: { gazette: string; consultation: string };
+    demoTitles?: Readonly<Record<string, string>>;
   },
 ) {
   const previous = await db.select().from(sources);
@@ -111,10 +113,18 @@ export async function seedCalendar(
       taxonomyId: string | null,
       rows: [string, EventType, Day, boolean, number?][],
     ) {
-      const itemId = randomUUID();
-      const title = 'سجل اختباري ' + name;
+      const itemId = demoTitles
+        ? '00000000-0011-4000-8000-' +
+          String(itemIds.length + 1).padStart(12, '0')
+        : randomUUID();
+      const title = demoTitles?.[name] ?? 'سجل اختباري ' + name;
       const url = 'https://official.invalid/ar/' + itemId;
       itemIds.push(itemId);
+      if (demoTitles) {
+        await tx.delete(sourceChanges).where(eq(sourceChanges.itemId, itemId));
+        await tx.delete(events).where(eq(events.sourceItemId, itemId));
+        await tx.delete(sourceItems).where(eq(sourceItems.id, itemId));
+      }
       await tx.insert(sourceItems).values({
         id: itemId,
         sourceId: evidence.source,

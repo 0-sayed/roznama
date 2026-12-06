@@ -19,3 +19,4 @@ Basis · [Bootstrap Step 1](../bootstrap.md#step-1--planning-folder-ready) and [
 | [x] | 90 | `T008` - Landing page, checkbox contrast, and device theme | L | `feat/t008-landing-redesign` | T007 | `roadmap/tasks/T008-landing-redesign.md`, `context/design/copy-deck.json`, `context/design/design-system.md` |
 | [ ] | 100 | `T009` - Staging-first continuous deployment | L | `feat/launch-prep` | T008 | `roadmap/tasks/T009-staging-cd.md`, `context/technical/infrastructure.md`, `context/decisions.md` |
 | [x] | 110 | `T010` - PWA redesign | L | `feat/redesign-pwa` | T008 | `roadmap/tasks/T010-redesign-pwa.md`, `context/design/design-system.md`, `context/decisions.md` |
+| [x] | 120 | `T011` - Client theme and gazette recovery | L | `feat/client-theme` | T010 | `roadmap/tasks/T011-client-theme.md`, `context/design/design-system.md`, `context/decisions.md` |

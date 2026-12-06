@@ -117,11 +117,15 @@ export function browserCalendarChoices(): Choices {
   };
 }
 
-export async function seedCalendarBrowser(scenario: CalendarScenario) {
-  const now = new Date();
+export async function seedCalendarBrowser(
+  scenario: CalendarScenario,
+  now = new Date(),
+  demoTitles?: Readonly<Record<string, string>>,
+) {
   return seedCalendar(testDb(), {
     scenario,
     now,
+    demoTitles,
     today: riyadhDay(now),
     classification: {
       gazette: 'memorandums-of-understanding',

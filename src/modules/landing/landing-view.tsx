@@ -1,13 +1,12 @@
 import { SignInIcon } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
-import { Wordmark } from '../brand/wordmark';
+import { HorizontalWordmark } from '../brand/wordmark';
 import { LegalLinks } from '../legal/legal-links';
 import { InstallFaq, InstallHeaderButton } from '../pwa/ui/install-provider';
-import { ThemeToggle } from '../theme/controls';
 import { landingCopy as copy } from './copy';
 import { DeletionNotice } from './deletion-notice';
 import { FaqItem } from './faq-item';
-import { LandingPreview } from './landing-preview';
+import { LandingPhone } from './landing-phone';
 
 function SignInLink() {
   return (
@@ -29,7 +28,7 @@ export function LandingView() {
   return (
     <div className="landing">
       <header className="landing-bar">
-        <Wordmark />
+        <HorizontalWordmark compact />
         <div className="header-actions">
           <Link
             className="header-action header-sign-in"
@@ -40,7 +39,6 @@ export function LandingView() {
             <SignInIcon size={20} aria-hidden="true" focusable="false" />
             <span>{copy.signIn}</span>
           </Link>
-          <ThemeToggle />
           <InstallHeaderButton />
         </div>
       </header>
@@ -55,7 +53,7 @@ export function LandingView() {
               <p className="onboarding-small">{copy.hero.footer}</p>
             </div>
           </div>
-          <LandingPreview />
+          <LandingPhone />
         </div>
         <section className="landing-section" aria-labelledby="landing-sources">
           <h2 id="landing-sources">{copy.sources.title}</h2>
@@ -104,7 +102,7 @@ export function LandingView() {
         </section>
       </main>
       <footer className="landing-bar landing-footer">
-        <Wordmark />
+        <HorizontalWordmark />
         <SignInLink />
         <LegalLinks />
       </footer>

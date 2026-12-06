@@ -3,7 +3,7 @@ import type { CalendarEvent } from '../calendar/repository';
 import type { Target } from './contracts';
 
 export const notificationCopy = {
-  brand: 'روزنامة الأنظمة',
+  brand: 'روزنامة الأنظمة السعودية',
   now: 'الآن',
   test: 'أرسل إشعار تجريبي',
   enabled: 'انفعّلت الإشعارات، وبيوصلك كل تذكير في وقته.',

@@ -73,17 +73,13 @@ test('both choice states meet contrast requirements on /settings/build', async (
   await expectBuilderChoiceContrast(page, info);
 });
 
-test('channel and theme choices show both states with AA contrast', async ({
+test('channel choices show both states with AA contrast', async ({
   page,
   baseURL,
 }) => {
   await openSettings(page, requiredFixture(baseURL));
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    await expectSelectionContrast(
-      page.locator('.theme-options label'),
-      colorScheme,
-    );
     await page
       .locator('.settings-row')
       .filter({ hasText: deck.settings.labels.channel })
@@ -111,7 +107,7 @@ test('anchors_settings_to_calendar_header_and_disables_unavailable_push', async 
   await page.goto('/calendar');
   const header = page.locator('.onboarding-header');
   await expect(
-    header.getByRole('img', { name: 'روزنامة الأنظمة' }),
+    header.getByRole('img', { name: 'روزنامة الأنظمة السعودية' }),
   ).toBeVisible();
   const gear = header.getByRole('link', { name: deck.calendar.settingsAria });
   await expect(gear).toBeVisible();
@@ -536,8 +532,8 @@ test('delete confirmation contrast and focus', async ({ page, baseURL }) => {
   const cancel = dialog.getByRole('button', { name: deck.deletion.cancel });
   const confirm = dialog.getByRole('button', { name: deck.deletion.confirm });
   for (const [colorScheme, background, foreground] of [
-    ['light', 'rgb(164, 47, 57)', 'rgb(255, 255, 255)'],
-    ['dark', 'rgb(255, 161, 167)', 'rgb(16, 24, 32)'],
+    ['light', 'rgb(243, 164, 160)', 'rgb(10, 20, 17)'],
+    ['dark', 'rgb(243, 164, 160)', 'rgb(10, 20, 17)'],
   ] as const) {
     await page.emulateMedia({ colorScheme });
     await open.click();
@@ -644,7 +640,7 @@ test('cancels_and_confirms_account_deletion', async ({ page, baseURL }) => {
 const evidenceDirectory = '/tmp/roznama-t005-evidence';
 const evidenceEnabled = process.env.ROZNAMA_T005_EVIDENCE === evidenceDirectory;
 
-test('keeps the prototype settings group outlines in both themes', async ({
+test('keeps dark settings group outlines for either OS preference', async ({
   page,
   baseURL,
 }) => {

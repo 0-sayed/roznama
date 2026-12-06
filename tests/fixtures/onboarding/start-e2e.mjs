@@ -206,6 +206,9 @@ try {
   const child = spawn(
     process.execPath,
     [
+      ...(process.env.T011_CAPTURE === '1'
+        ? ['--import', resolve('tests/fixtures/reminders/freeze-clock.mjs')]
+        : []),
       '--import',
       resolve('tests/fixtures/onboarding/google-fetch-preload.mjs'),
       '.next/standalone/server.js',

@@ -49,7 +49,7 @@ export function EventBadge({ type }: { type: CalendarCard['type'] }) {
   );
 }
 
-export function EventCardContent({
+function EventCardContent({
   card,
 }: {
   card: Pick<CalendarCard, 'type' | 'title' | 'changed' | 'meta'>;

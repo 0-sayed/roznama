@@ -36,7 +36,7 @@ self.addEventListener('push', (event) => {
     (navigate !== calendar || record?.navigate === calendar);
   event.waitUntil(
     self.registration.showNotification(
-      custom ? record.title : 'روزنامة الأنظمة',
+      custom ? record.title : 'روزنامة الأنظمة السعودية',
       {
         body:
           custom && typeof record.body === 'string'
@@ -45,7 +45,7 @@ self.addEventListener('push', (event) => {
         tag: custom && typeof record.tag === 'string' ? record.tag : undefined,
         lang: 'ar',
         dir: 'rtl',
-        icon: '/icons/roznama-192.png?v=t010',
+        icon: '/icons/roznama-192.png?v=t011',
         data: { navigate },
       },
     ),
