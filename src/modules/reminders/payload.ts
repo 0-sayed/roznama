@@ -39,7 +39,8 @@ export function buildPushPayload(
     }
     return result;
   };
-  payload.notification.title = fit(target.title, 256) || 'روزنامة الأنظمة';
+  payload.notification.title =
+    fit(target.title, 256) || 'روزنامة الأنظمة السعودية';
   payload.notification.body = fit(
     target.body,
     3000 - Buffer.byteLength(JSON.stringify(payload)),

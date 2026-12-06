@@ -9,7 +9,7 @@ import {
   removeCalendarUser,
   signInForCalendar,
 } from './calendar-fixtures';
-import { contrastRatio, expectEventBadgeContrast } from './choice-contrast';
+import { contrastRatio } from './choice-contrast';
 import { expectRtlIcon } from './rtl-icons';
 
 function required<T>(value: T | null | undefined): T {
@@ -39,6 +39,46 @@ test('keeps the phone landing compact and reflows at 320px', async ({
         .locator('html')
         .evaluate((root) => root.scrollWidth - root.clientWidth),
     ).toBe(0);
+  }
+});
+
+test('fits the landing wordmark beside both header controls', async ({
+  page,
+  baseURL,
+}) => {
+  await blockExternalBrowserRequests(page.context(), required(baseURL));
+  const title = 'روزنامة الأنظمة السعودية';
+  const header = page.getByRole('banner');
+  const logo = header.getByRole('img', { name: title });
+  const signIn = header.getByRole('link', { name: deck.landing.signIn });
+  const install = header.getByRole('button');
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await expect(logo).toBeVisible();
+    if (width < 820) await expect(install).toBeVisible();
+    else await expect(install).toBeHidden();
+    const source = width < 360 ? 'wordmark.svg' : 'wordmark-horizontal.svg';
+    await expect
+      .poll(() => logo.evaluate((image: HTMLImageElement) => image.currentSrc))
+      .toContain('/brand/roznama-' + source);
+    const logoBox = required(await logo.boundingBox());
+    for (const action of width < 820 ? [signIn, install] : [signIn]) {
+      const actionBox = required(await action.boundingBox());
+      expect(actionBox.x + actionBox.width).toBeLessThanOrEqual(logoBox.x);
+      expect(
+        Math.abs(
+          actionBox.y + actionBox.height / 2 - logoBox.y - logoBox.height / 2,
+        ),
+      ).toBeLessThan(2);
+    }
+    const footerLogo = page
+      .getByRole('contentinfo')
+      .getByRole('img', { name: title });
+    await expect(footerLogo).toHaveAttribute(
+      'src',
+      '/brand/roznama-wordmark-horizontal.svg',
+    );
   }
 });
 
@@ -73,10 +113,6 @@ test('loads the Arabic title and body fonts from the app', async ({
     /Noto Sans Arabic/,
   );
   await expect(page.locator('.landing-hero h1')).toHaveCSS(
-    'font-family',
-    /Noto Naskh Arabic/,
-  );
-  await expect(page.locator('.calendar-card-title').first()).toHaveCSS(
     'font-family',
     /Noto Naskh Arabic/,
   );
@@ -173,7 +209,7 @@ test('pilot metadata', async ({ page, baseURL }) => {
     ['property', 'og:description', metadata.description],
     ['property', 'og:locale', 'ar_SA'],
     ['property', 'og:type', 'website'],
-    ['property', 'og:image', origin + '/icons/roznama-512.png?v=t010'],
+    ['property', 'og:image', origin + '/icons/roznama-512.png?v=t011'],
     ['property', 'og:image:alt', metadata.imageAlt],
   ] as const) {
     await expect(page.locator(`meta[${attribute}="${key}"]`)).toHaveAttribute(
@@ -305,78 +341,26 @@ for (const marker of ['legacy', 'expired', 'unmatched'] as const) {
 const lead = 'مواعيد النفاذ ونهاية الاستطلاعات، بالهجري والميلادي.';
 const installQuestion = 'كيف أثبّت روزنامة؟';
 
-const sampleRows = [
-  [
-    'نفاذ',
-    '2027-02-09',
-    'الثلاثاء، 9 فبراير 2027',
-    '2 رمضان 1448 هـ',
-    'جريدة أم القرى',
-  ],
-  [
-    'تذكير',
-    '2027-02-17',
-    'الأربعاء، 17 فبراير 2027',
-    '10 رمضان 1448 هـ',
-    'منصة استطلاع',
-  ],
-  [
-    'انتهاء الاستطلاع',
-    '2027-02-20',
-    'السبت، 20 فبراير 2027',
-    '13 رمضان 1448 هـ',
-    'منصة استطلاع',
-  ],
-] as const;
-
-function landingPreview(page: Page) {
-  return page.getByRole('region', { name: 'مثال من الروزنامة' });
-}
-
-async function expectSampleAgenda(page: Page) {
-  const preview = landingPreview(page);
-  const table = preview.getByRole('table');
-  await expect(table).toHaveAccessibleName('فبراير 2027');
-  await expect(table.getByRole('columnheader')).toHaveCount(7);
-  await expect(table.locator('[data-sample-day]')).toHaveCount(28);
-  await expect(table.locator('[data-event-count="1"]')).toHaveCount(3);
-  const cards = preview.getByRole('article');
-  await expect(cards).toHaveCount(3);
-  for (const [
-    index,
-    [badge, day, gregorian, hijri, source],
-  ] of sampleRows.entries()) {
-    const card = cards.nth(index);
-    const time = card.locator('time');
-    await expect(time).toHaveAttribute('datetime', day);
-    await expect(time).toHaveText(gregorian);
-    for (const text of [badge, 'مثال', hijri, source]) {
-      await expect(card.getByText(text, { exact: true })).toBeVisible();
-    }
-    await expect(
-      table.locator('[data-sample-day="' + day + '"] .calendar-cell-dots span'),
-    ).toHaveCount(1);
-  }
-  await expect(cards.nth(1)).toHaveCSS('border-top-style', 'solid');
-  await expect(cards.nth(1)).toHaveCSS(
-    'background-color',
-    await cards
-      .first()
-      .evaluate((card) => getComputedStyle(card).backgroundColor),
-  );
-  await expect(
-    preview.locator('a, button, input, select, [tabindex]'),
-  ).toHaveCount(0);
+async function expectPhonePreview(page: Page) {
+  const phone = page.locator('.landing-phone');
+  const first = phone.locator('img').first();
+  await expect(phone.locator('img')).toHaveCount(4);
+  await expect(first).toHaveAttribute('alt', 'التقويم الشهري مع أقرب موعد');
+  await expect(first).toHaveAttribute('src', '/landing/calendar.webp');
+  await expect
+    .poll(() => first.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBe(780);
+  await expect(phone.getByRole('link')).toHaveCount(0);
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test.describe('T008 landing ' + colorScheme, () => {
+  test.describe('Landing with OS preference ' + colorScheme, () => {
     test.use({ colorScheme, serviceWorkers: 'block' });
 
-    test('closing action and sample badges meet contrast requirements', async ({
+    test('closing action meets contrast requirements', async ({
       page,
       baseURL,
-    }, info) => {
+    }) => {
       await blockExternalBrowserRequests(page.context(), required(baseURL));
       await page.goto('/');
       const band = page.locator('.landing-closing');
@@ -410,15 +394,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
       expect(
         contrastRatio(focus.outlineColor, background),
       ).toBeGreaterThanOrEqual(3);
-      await expectEventBadgeContrast(
-        landingPreview(page).locator('.calendar-badge'),
-        colorScheme,
-        ['effective', 'reminder', 'consultation_close'],
-        info,
-      );
     });
 
-    test('shows a complete sample agenda without private or external requests', async ({
+    test('shows demo screens without private or external requests', async ({
       page,
       baseURL,
     }) => {
@@ -453,20 +431,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(page.getByText(deck.landing.hero.footer)).toBeVisible();
       const mark = page
         .getByRole('banner')
-        .getByRole('img', { name: 'روزنامة الأنظمة' });
+        .getByRole('img', { name: 'روزنامة الأنظمة السعودية' });
       await expect(mark).toBeVisible();
-      await expect(mark.locator('use')).toHaveAttribute(
-        'href',
-        '/brand/roznama-wordmark-mono.svg#wordmark',
-      );
       await expect
         .poll(() =>
-          mark.evaluate((logo) =>
-            logo instanceof SVGSVGElement ? logo.getBBox().width : 0,
-          ),
+          mark.evaluate((logo: HTMLImageElement) => logo.naturalWidth),
         )
         .toBeGreaterThan(0);
-      await expect(mark).toHaveAttribute('focusable', 'false');
       for (const selector of ['.landing-hero', '.landing-closing']) {
         await expect(
           page
@@ -474,13 +445,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
             .getByRole('link', { name: deck.landing.hero.start }),
         ).toHaveAttribute('href', '/build');
       }
-      await expectSampleAgenda(page);
+      await expectPhonePreview(page);
       expect(external).toEqual([]);
       expect(privatePaths).toEqual([]);
       expect(errors).toEqual([]);
     });
 
-    test('fits the hero and keeps the first card directly below the mobile action', async ({
+    test('keeps the phone and the first source card in the mobile viewport', async ({
       page,
       baseURL,
     }) => {
@@ -492,16 +463,16 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const heading = page.getByRole('heading', { level: 1 });
       const hero = page.locator('.landing-hero');
       const action = hero.getByRole('link', { name: deck.landing.hero.start });
-      const preview = landingPreview(page);
+      const preview = page.locator('.landing-phone');
       const viewport = required(page.viewportSize());
       const cta = required(await action.boundingBox());
       const intro = required(
         await hero.getByText(lead, { exact: true }).boundingBox(),
       );
       const card = required(
-        await preview.getByRole('article').first().boundingBox(),
+        await page.locator('.landing-source').first().boundingBox(),
       );
-      const table = required(await preview.getByRole('table').boundingBox());
+      const phone = required(await preview.boundingBox());
       expect(cta.height).toBeGreaterThanOrEqual(44);
       expect(cta.y - intro.y - intro.height).toBeLessThanOrEqual(48);
       expect(
@@ -512,13 +483,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       );
       if (viewport.width === 390) {
         expect(size).toBeGreaterThanOrEqual(32);
-        expect(card.y - cta.y - cta.height).toBeGreaterThanOrEqual(0);
-        expect(card.y - cta.y - cta.height).toBeLessThanOrEqual(64);
+        expect(phone.y - cta.y - cta.height).toBeGreaterThanOrEqual(0);
+        expect(phone.y - cta.y - cta.height).toBeLessThanOrEqual(64);
+        expect(card.y).toBeGreaterThanOrEqual(phone.y + phone.height);
         expect(card.y + card.height).toBeLessThanOrEqual(viewport.height);
-        const last = required(
-          await preview.getByRole('article').last().boundingBox(),
-        );
-        expect(table.y).toBeGreaterThanOrEqual(last.y + last.height);
       } else {
         expect(size).toBeGreaterThanOrEqual(48);
         const copyBox = required(
@@ -528,7 +496,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         expect(copyBox.x).toBeGreaterThanOrEqual(
           previewBox.x + previewBox.width - 1,
         );
-        expect(table.y + table.height).toBeLessThanOrEqual(viewport.height);
+        expect(phone.y + phone.height).toBeLessThanOrEqual(viewport.height);
       }
     });
 
@@ -579,15 +547,14 @@ for (const colorScheme of ['light', 'dark'] as const) {
         footer.getByRole('link', { name: 'شروط الاستخدام' }),
       ).toHaveAttribute('href', '/terms');
       await expect(
-        footer.getByRole('img', { name: 'روزنامة الأنظمة' }),
+        footer.getByRole('img', { name: 'روزنامة الأنظمة السعودية' }),
       ).toBeVisible();
       const heroAction = page
         .locator('.landing-hero')
         .getByRole('link', { name: copy.hero.start });
       await page.keyboard.press('Tab');
-      await page.keyboard.press('Tab');
       await expect(
-        page.getByRole('button', { name: /^المظهر،/ }),
+        header.getByRole('link', { name: copy.signIn }),
       ).toBeFocused();
       await page.keyboard.press('Tab');
       const installButton = header.getByRole('button', { name: 'ثبّت التطبيق' });
@@ -680,7 +647,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         .filter({ hasText: installQuestion });
       for (const locator of [
         page.locator('.landing-hero'),
-        landingPreview(page).getByRole('article').first(),
+        page.locator('.landing-phone img').first(),
         summary,
       ]) {
         await expect(locator).toHaveCSS('animation-name', 'none');
@@ -692,13 +659,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
     test.describe('server HTML', () => {
       test.use({ javaScriptEnabled: false });
-      test('renders sample dates and supports native disclosures and links', async ({
+      test('renders the phone and supports native disclosures and links', async ({
         page,
         baseURL,
       }) => {
         await blockExternalBrowserRequests(page.context(), required(baseURL));
         await page.goto('/');
-        await expectSampleAgenda(page);
+        await expectPhonePreview(page);
         const [question, answer] = deck.landing.faq.items[0] ?? [];
         await page
           .locator('summary')
@@ -716,3 +683,25 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
   });
 }
+
+test('the phone demo scrolls, pauses, and shows one static screen with reduced motion', async ({
+  page,
+  baseURL,
+}) => {
+  await blockExternalBrowserRequests(page.context(), required(baseURL));
+  await page.goto('/');
+  const demo = page.locator('.landing-phone');
+  const screen = demo.locator('img').first();
+  await expect(demo.locator('img')).toHaveCount(4);
+  await expect(screen).toHaveAttribute('alt', /التقويم/);
+  await expect(screen).toHaveCSS('animation-play-state', 'running');
+  await demo.getByRole('button', { name: 'إيقاف عرض الشاشات' }).focus();
+  await expect(screen).toHaveCSS('animation-play-state', 'paused');
+  await page.keyboard.press('Enter');
+  await page.getByRole('heading', { level: 1 }).click();
+  await expect(screen).toHaveCSS('animation-play-state', 'paused');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(demo.getByRole('button')).toHaveCount(0);
+  await expect(demo.getByRole('img')).toHaveCount(1);
+  await expect(screen).toHaveCSS('animation-name', 'none');
+});

@@ -37,7 +37,6 @@ import { ForegroundBanner } from '@/modules/reminders/ui/foreground-banner';
 import { OnboardingShell } from '@/modules/preferences/ui/onboarding-shell';
 import { addDays, riyadhDay } from '@/modules/sources/dates';
 import { readSourceHealth } from '@/modules/sources/runner';
-import { ThemeToggle } from '@/modules/theme/controls';
 import { getDb } from '@/server/db/client';
 import { readShellEnv } from '@/server/env/schema';
 
@@ -148,7 +147,6 @@ export default async function CalendarPage({
       layout="calendar"
       headerAction={
         <>
-          <ThemeToggle />
           <Link
             href="/settings"
             prefetch={false}

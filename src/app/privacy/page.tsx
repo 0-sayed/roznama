@@ -1,17 +1,22 @@
 import { privacyTitle } from '../../modules/legal/legal-links';
 import { legalContact, LegalPage } from '../../modules/legal/legal-page';
 
+// The contact address comes from SMTP_FROM at runtime.
+export const dynamic = 'force-dynamic';
+
 export const metadata = {
   title: privacyTitle,
-  description: 'كيف تستخدم روزنامة بيانات حسابك وتفضيلاتك وكيف يمكنك حذفها.',
+  description:
+    'كيف تستخدم روزنامة الأنظمة السعودية بيانات حسابك وتفضيلاتك وكيف يمكنك حذفها.',
 };
 
 export default function PrivacyPage() {
   return (
     <LegalPage title={privacyTitle} contact={legalContact()}>
       <p>
-        تستخدم روزنامة بياناتك لتسجيل دخولك وعرض التقويم وفق اختياراتك وإرسال
-        التذكيرات التي تفعّلها. لا نبيع بياناتك ولا نعرض إعلانات.
+        تستخدم روزنامة الأنظمة السعودية بياناتك لتسجيل دخولك وعرض التقويم وفق
+        اختياراتك وإرسال التذكيرات التي تفعّلها. لا نبيع بياناتك ولا نعرض
+        إعلانات.
       </p>
       <section>
         <h2>البيانات التي نحفظها</h2>

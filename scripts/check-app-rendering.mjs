@@ -11,7 +11,15 @@ const prerenderedRoutes = [
 
 assert.deepEqual(
   prerenderedRoutes,
-  ['/_global-error', '/manifest.webmanifest'],
-  'Prerendered routes changed. Review the root theme rendering policy in T008.',
+  [
+    '/_global-error',
+    '/_not-found',
+    '/build',
+    '/manifest.webmanifest',
+    '/reminders',
+  ],
+  'Prerendered routes changed. Review the public and private route boundaries.',
 );
-console.log('App rendering check passed (2 prerendered routes).');
+console.log(
+  `App rendering check passed (${prerenderedRoutes.length} prerendered routes).`,
+);

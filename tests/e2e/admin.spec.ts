@@ -47,7 +47,10 @@ test('admin queues both fetch modes using the protected action', async ({
   await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(
-    page.getByRole('heading', { name: 'إدارة روزنامة', exact: true }),
+    page.getByRole('heading', {
+      name: 'إدارة روزنامة الأنظمة السعودية',
+      exact: true,
+    }),
   ).toBeVisible();
   const request = (source: string, mode: string, origin = baseURL) =>
     page.request.post('/api/admin/source-fetch', {
@@ -88,11 +91,9 @@ test('admin renders healthy, incident and unavailable views', async ({
       await fixture(baseURL, '/admin/state', { state });
       await page.goto('/admin');
       await expect(
-        page.getByRole('heading', { name: 'إدارة روزنامة' }),
+        page.getByRole('heading', { name: 'إدارة روزنامة الأنظمة السعودية' }),
       ).toBeVisible();
-      await expect(page).toHaveTitle(
-        'إدارة روزنامة | روزنامة الأنظمة السعودية',
-      );
+      await expect(page).toHaveTitle('الإدارة | روزنامة الأنظمة السعودية');
       expect(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,

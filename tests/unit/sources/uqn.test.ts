@@ -383,3 +383,57 @@ it('lets the live transport request a category-segment detail URL', async () => 
   );
   expect(fetch).toHaveBeenCalledTimes(1);
 });
+
+it('reads the live gazette breadcrumb, issuing entity, dual dates, and inline legal clause', async () => {
+  const get = portal({
+    rss: fixture('rss-live-4002570.xml'),
+    detail: 'detail-4002570-live.html',
+    widget: fixture('widget-in-force.json'),
+  });
+  const first = await readUqn(get, {});
+  expect(first).toMatchObject({
+    complete: true,
+    warnings: ['unknown_effect'],
+    items: [
+      {
+        externalId: '4002570',
+        taxonomyId: 'authorities',
+        detailTaxonomy: 'authorities',
+        rssTaxonomy: null,
+        entity: 'مجلس هيئة السوق المالية',
+        publication: '2026-12-04',
+        publicationRaw: { gregorian: '04-12-2026', hijri: '1448-6-24' },
+        effect: { state: 'unknown', clause: 'ويُعمل بها من تاريخ نشرها.' },
+      },
+    ],
+  });
+  if (!first.complete) throw Error('Missing live baseline');
+  const item = first.items[0];
+  if (item?.source !== 'uqn') throw Error('Missing live item');
+  const upgraded = await readUqn(get, {
+    rssIds: ['4002570'],
+    retained: new Map([
+      [
+        '4002570',
+        {
+          ...item,
+          taxonomyId: null,
+          detailTaxonomy: null,
+          detailParserVersion: 1,
+        },
+      ],
+    ]),
+  });
+  expect(upgraded).toMatchObject({
+    complete: true,
+    items: [{ taxonomyId: 'authorities', detailParserVersion: 2 }],
+  });
+  expect(
+    get.mock.calls
+      .filter(([url]) => url.pathname.endsWith('/4002570'))
+      .at(-1)?.[1],
+  ).toBeUndefined();
+  expect(
+    corroborateEffect('2026-12-04', '04-12-2026 00:00', item.effect.clause),
+  ).toMatchObject({ state: 'verified', date: '2026-12-04' });
+});

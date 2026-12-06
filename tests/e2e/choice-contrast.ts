@@ -39,20 +39,10 @@ export async function expectSelectionContrast(
   colorScheme: 'light' | 'dark',
   chips = false,
 ) {
-  const [primary, onPrimary, surface, ink] =
-    colorScheme === 'light'
-      ? [
-          'rgb(24, 59, 89)',
-          'rgb(255, 255, 255)',
-          'rgb(255, 255, 255)',
-          'rgb(25, 38, 48)',
-        ]
-      : [
-          'rgb(156, 201, 240)',
-          'rgb(16, 24, 32)',
-          'rgb(25, 36, 46)',
-          'rgb(243, 245, 244)',
-        ];
+  const primary = 'rgb(76, 179, 131)';
+  const surface = 'rgb(16, 28, 24)';
+  const chip = 'rgb(27, 58, 45)';
+  const chipInk = 'rgb(191, 227, 207)';
   const states = await controls.evaluateAll((nodes) =>
     nodes.map((node) => {
       const style = getComputedStyle(node);
@@ -81,19 +71,10 @@ export async function expectSelectionContrast(
     expect(contrastRatio(state.text, state.fill)).toBeGreaterThanOrEqual(4.5);
     if (state.selected) {
       expect(state.weight).toBeGreaterThanOrEqual(600);
-      if (chips) {
-        expect(state.text).toBe(ink);
-        expect(state.border).toBe(primary);
-        expect(contrastRatio(state.border, state.fill)).toBeGreaterThanOrEqual(
-          3,
-        );
-        expect(contrastRatio(state.fill, surface)).toBeGreaterThan(1);
-        expect(contrastRatio(state.fill, surface)).toBeLessThan(1.3);
-      } else {
-        expect(state.fill).toBe(primary);
-        expect(state.text).toBe(onPrimary);
-        expect(contrastRatio(state.fill, surface)).toBeGreaterThanOrEqual(3);
-      }
+      expect(state.fill, colorScheme).toBe(chip);
+      expect(state.text, colorScheme).toBe(chipInk);
+      expect(state.border).toBe(primary);
+      expect(contrastRatio(state.border, state.fill)).toBeGreaterThanOrEqual(3);
     } else {
       expect(state.fill).toBe(surface);
       expect(state.borderWidth).toBe(1);
@@ -111,21 +92,13 @@ export async function expectSelectionContrast(
   }
 }
 
-const deadlineBadge = [
-  'rgb(253, 243, 225)',
-  'rgb(138, 82, 20)',
-  'rgb(244, 190, 114)',
-] as const;
-const badgeColors: Record<string, readonly [string, string, string]> = {
+const deadlineBadge = ['rgb(48, 52, 43)', 'rgb(231, 215, 142)'] as const;
+const badgeColors: Record<string, readonly [string, string]> = {
   consultation_close: deadlineBadge,
   reminder: deadlineBadge,
-  effective: ['rgb(232, 239, 246)', 'rgb(24, 59, 89)', 'rgb(156, 201, 240)'],
-  publication: ['rgb(238, 242, 239)', 'rgb(23, 98, 72)', 'rgb(132, 214, 176)'],
-  consultation_open: [
-    'rgb(238, 241, 244)',
-    'rgb(51, 71, 91)',
-    'rgb(201, 211, 220)',
-  ],
+  effective: ['rgb(30, 92, 71)', 'rgb(234, 243, 238)'],
+  publication: ['rgb(27, 58, 45)', 'rgb(145, 214, 175)'],
+  consultation_open: ['rgb(22, 39, 33)', 'rgb(157, 179, 169)'],
 };
 
 export async function expectEventBadgeContrast(
@@ -137,19 +110,10 @@ export async function expectEventBadgeContrast(
   const styles = await badges.evaluateAll((nodes) =>
     nodes.map((node) => {
       const style = getComputedStyle(node);
-      let surface = node.parentElement;
-      while (
-        surface &&
-        !getComputedStyle(surface).backgroundColor.startsWith('rgb(')
-      ) {
-        surface = surface.parentElement;
-      }
-      if (!surface) throw new Error('Missing opaque badge surface');
       return {
         kind: node.getAttribute('data-badge') ?? '',
         text: style.color,
         fill: style.backgroundColor,
-        surface: getComputedStyle(surface).backgroundColor,
         weight: style.fontWeight,
         radius: style.borderTopLeftRadius,
         shadow: style.boxShadow,
@@ -159,35 +123,19 @@ export async function expectEventBadgeContrast(
   expect([...new Set(styles.map(({ kind }) => kind))].sort()).toEqual(
     [...kinds].sort(),
   );
-  const ratios = styles.map(
-    ({ kind, text, fill, surface, weight, radius, shadow }) => {
-      const colors = badgeColors[kind];
-      if (!colors) throw new Error('Unexpected event badge: ' + kind);
-      const [lightFill, lightText, darkText] = colors;
-      expect(text, kind).toBe(colorScheme === 'dark' ? darkText : lightText);
-      expect(weight).toBe('600');
-      expect(radius).toBe('999px');
-      expect(shadow).toBe('none');
-      let background = fill;
-      if (colorScheme === 'dark') {
-        const tint = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(fill);
-        if (!tint)
-          throw new Error('Expected a translucent badge tint: ' + fill);
-        const channels = tint.slice(1, 4).map(Number);
-        const opacity = Number(tint[4]);
-        const base = surface.match(/\d+/g)?.map(Number) ?? [];
-        expect(`rgb(${channels.join(', ')})`).toBe(darkText);
-        expect(opacity).toBeGreaterThanOrEqual(0.16);
-        expect(opacity).toBeLessThanOrEqual(0.2);
-        background = `rgb(${base.map((channel, index) => channel * (1 - opacity) + (channels[index] ?? 0) * opacity).join(', ')})`;
-      } else {
-        expect(fill, kind).toBe(lightFill);
-      }
-      const ratio = contrastRatio(text, background);
-      expect(ratio, `${colorScheme} ${kind}`).toBeGreaterThanOrEqual(4.5);
-      return { kind, ratio };
-    },
-  );
+  const ratios = styles.map(({ kind, text, fill, weight, radius, shadow }) => {
+    const colors = badgeColors[kind];
+    if (!colors) throw new Error('Unexpected event badge: ' + kind);
+    const [badgeFill, badgeText] = colors;
+    expect(text, kind).toBe(badgeText);
+    expect(fill, kind).toBe(badgeFill);
+    expect(weight).toBe('600');
+    expect(radius).toBe('999px');
+    expect(shadow).toBe('none');
+    const ratio = contrastRatio(text, fill);
+    expect(ratio, `${colorScheme} ${kind}`).toBeGreaterThanOrEqual(4.5);
+    return { kind, ratio };
+  });
   await info.attach(`event-badge-contrast-${colorScheme}`, {
     body: JSON.stringify(ratios),
     contentType: 'application/json',
@@ -240,20 +188,8 @@ async function readUncheckedChoiceBorders(
 
 export async function expectBuilderChoiceContrast(page: Page, info: TestInfo) {
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({
-      colorScheme: colorScheme === 'light' ? 'dark' : 'light',
-    });
-    await page
-      .context()
-      .addCookies([
-        { name: 'roznama-theme', value: colorScheme, url: page.url() },
-      ]);
-    await page.reload();
-    await expect(page.locator('html')).toHaveAttribute(
-      'data-theme',
-      colorScheme,
-    );
-    await expect(page.locator('html')).toHaveCSS('color-scheme', colorScheme);
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
     const measurements = await readUncheckedChoiceBorders(page);
     await info.attach('unchecked-choice-contrast-' + colorScheme, {
       body: JSON.stringify(measurements),
@@ -280,7 +216,6 @@ export async function expectBuilderChoiceContrast(page: Page, info: TestInfo) {
           const style = getComputedStyle(button);
           const markStyle = getComputedStyle(mark);
           return {
-            ink: getComputedStyle(document.body).color,
             text: style.color,
             fill: style.backgroundColor,
             weight: style.fontWeight,
@@ -296,7 +231,6 @@ export async function expectBuilderChoiceContrast(page: Page, info: TestInfo) {
     expect(selected.length).toBeGreaterThan(0);
     for (const choice of selected) {
       const {
-        ink,
         text,
         fill,
         weight,
@@ -308,13 +242,13 @@ export async function expectBuilderChoiceContrast(page: Page, info: TestInfo) {
         height,
       } = choice;
       expect(height).toBeGreaterThanOrEqual(44);
-      expect(text).toBe(ink);
+      expect(text).toBe('rgb(191, 227, 207)');
       expect(weight).toBe('600');
       expect(edgeWidth).toBe('3px');
-      expect(mark).toBe('rgb(255, 255, 255)');
-      expect(markFill).toBe('rgb(24, 59, 89)');
+      expect(mark).toBe('rgb(6, 20, 15)');
+      expect(markFill).toBe('rgb(76, 179, 131)');
       expect(contrastRatio(fill, first.background)).toBeGreaterThan(1);
-      expect(contrastRatio(fill, first.background)).toBeLessThan(1.3);
+      expect(fill).toBe('rgb(27, 58, 45)');
       expect(contrastRatio(text, fill)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(mark, markFill)).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(edge, fill)).toBeGreaterThanOrEqual(3);

@@ -202,7 +202,7 @@ if (process.env.T003_DETECTOR === '1') {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.getByRole('link', { name: 'وسّع اختياراتك' }).click();
       await expect(
-        page.getByRole('heading', { name: 'سوّ روزنامتك' }),
+        page.getByRole('heading', { name: 'أنشئ روزنامتك' }),
       ).toBeVisible();
       await detectLivePage(page, 'build');
       expect([...blockedUrls]).toEqual([]);
@@ -471,7 +471,7 @@ for (const scenario of [
         await expect(link).toHaveAttribute('href', '/build');
         await link.click();
         await expect(
-          page.getByRole('heading', { name: 'سوّ روزنامتك' }),
+          page.getByRole('heading', { name: 'أنشئ روزنامتك' }),
         ).toBeVisible();
         expect(await calendarPreferences(email)).toEqual(before);
       }
@@ -479,7 +479,7 @@ for (const scenario of [
   );
 }
 
-test('matches prototype month controls and detail rows in both themes', async ({
+test('keeps dark month controls and detail rows for either OS preference', async ({
   page,
   baseURL,
 }, testInfo) => {
@@ -492,6 +492,10 @@ test('matches prototype month controls and detail rows in both themes', async ({
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto('/calendar');
+    await expect(page.locator('.calendar-card-title').first()).toHaveCSS(
+      'font-family',
+      /Noto Naskh Arabic/,
+    );
     await expectSelectionContrast(
       page.locator('.calendar-mode a'),
       colorScheme,
@@ -526,17 +530,10 @@ test('matches prototype month controls and detail rows in both themes', async ({
     await expectRtlIcon(next, 'caretLeft');
     const day = page.locator('[data-cell-day]:not([data-selected])').first();
     await expect(day).toHaveCSS('border-top-width', '0px');
-    const agenda = page.locator(`section[data-day="${today}"]`);
     const marker = dayCell(page, today)
       .locator('.calendar-cell-dots span')
       .first();
-    const deadlineBadge = agenda
-      .locator('[data-badge="consultation_close"]')
-      .first();
-    await expect(marker).toHaveCSS(
-      'background-color',
-      await deadlineBadge.evaluate((badge) => getComputedStyle(badge).color),
-    );
+    await expect(marker).toHaveCSS('background-color', 'rgb(76, 179, 131)');
     const markerColors = await marker.evaluate((dot) => {
       const cell = dot.closest('[data-selected]');
       if (!cell) throw new Error('Missing selected calendar cell');

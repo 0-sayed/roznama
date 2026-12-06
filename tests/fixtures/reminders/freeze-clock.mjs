@@ -9,4 +9,12 @@ class FixtureDate extends SystemDate {
     return fixtureInstant;
   }
 }
+// Next.js copies the Date constructor's own static methods.
+for (const name of ['UTC', 'parse']) {
+  Object.defineProperty(
+    FixtureDate,
+    name,
+    Object.getOwnPropertyDescriptor(SystemDate, name),
+  );
+}
 globalThis.Date = FixtureDate;

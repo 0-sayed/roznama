@@ -89,8 +89,8 @@ function Details({ rows }: { rows: [string, ReactNode, boolean?][] }) {
   );
 }
 
-const title = 'إدارة روزنامة';
-export const metadata = { title: title };
+const title = 'إدارة روزنامة الأنظمة السعودية';
+export const metadata = { title: 'الإدارة' };
 
 export default async function AdminPage() {
   if (!(await requireAdmin(await headers()))) notFound();

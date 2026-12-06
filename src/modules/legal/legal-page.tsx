@@ -2,7 +2,6 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { parseSender } from '../auth/smtp';
 import { Wordmark } from '../brand/wordmark';
-import { ThemeToggle } from '../theme/controls';
 import { LegalLinks } from './legal-links';
 
 export function legalContact() {
@@ -24,7 +23,6 @@ export function LegalPage({
         <Link href="/" prefetch={false}>
           <Wordmark />
         </Link>
-        <ThemeToggle />
       </header>
       <main className="legal-document">
         <h1>{title}</h1>

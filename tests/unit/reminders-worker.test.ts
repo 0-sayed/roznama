@@ -40,7 +40,7 @@ it('shows a visible fallback and opens the same trusted event', async () => {
     expect.objectContaining({
       data: { navigate: href },
       dir: 'rtl',
-      icon: '/icons/roznama-192.png?v=t010',
+      icon: '/icons/roznama-192.png?v=t011',
     }),
   ]);
   listeners.get('notificationclick')?.({
