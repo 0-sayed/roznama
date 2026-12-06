@@ -2,9 +2,10 @@ import { and, desc, eq, gte, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
 import { readPreferences } from '../preferences/repository';
 import type { Choices } from '../preferences/choices';
-import type { Day, EventType } from '../sources/types';
+import type { Day, EventType, SourceId } from '../sources/types';
 import type { getDb } from '../../server/db/client';
 import { events, sourceChanges, sourceItems } from '../../server/db/schema';
+import { matchesCalendarSource } from './view';
 
 export type CalendarDb = Pick<ReturnType<typeof getDb>, 'select'>;
 export type CalendarOwner = NonNullable<
@@ -13,6 +14,7 @@ export type CalendarOwner = NonNullable<
 export interface EventWindow {
   from?: Day;
   until?: Day;
+  source?: SourceId;
 }
 
 const eventTypes: Record<Choices['events'][number], EventType> = {
@@ -45,13 +47,17 @@ export async function readCalendarOwner(
   return preferences && { userId, ...preferences };
 }
 
-function eventFilter({ choices }: CalendarOwner, { from, until }: EventWindow) {
+function eventFilter(
+  { choices }: CalendarOwner,
+  { from, until, source: selected }: EventWindow,
+) {
   const groups = [
     ['uqn', choices.gazette],
     ['istitlaa', choices.consultation],
   ] as const;
   const branches: SQL[] = [];
   for (const [source, group] of groups) {
+    if (!matchesCalendarSource(source, selected)) continue;
     const sourceFilter = eq(sourceItems.sourceId, source);
     if (group.mode === 'all') branches.push(sourceFilter);
     else if (group.ids.length) {
@@ -145,11 +151,12 @@ export async function readNextCalendarDeadline(
   db: CalendarDb,
   owner: CalendarOwner,
   from: Day,
+  source?: SourceId,
 ): Promise<CalendarEvent | null> {
   const [row] = await eventQuery(db)
     .where(
       and(
-        eventFilter(owner, { from }),
+        eventFilter(owner, { from, source }),
         inArray(events.type, ['consultation_close', 'effective']),
         eq(events.schedulable, true),
       ),

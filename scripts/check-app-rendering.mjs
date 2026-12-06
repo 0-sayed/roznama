@@ -11,13 +11,7 @@ const prerenderedRoutes = [
 
 assert.deepEqual(
   prerenderedRoutes,
-  [
-    '/_global-error',
-    '/_not-found',
-    '/build',
-    '/manifest.webmanifest',
-    '/reminders',
-  ],
+  ['/_global-error', '/manifest.webmanifest'],
   'Prerendered routes changed. Review the public and private route boundaries.',
 );
 console.log(

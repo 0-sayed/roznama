@@ -9,7 +9,7 @@ import {
   removeCalendarUser,
   signInForCalendar,
 } from './calendar-fixtures';
-import { contrastRatio } from './choice-contrast';
+import { contrastRatio, setDeviceTheme } from './choice-contrast';
 import { expectRtlIcon } from './rtl-icons';
 
 function required<T>(value: T | null | undefined): T {
@@ -42,7 +42,7 @@ test('keeps the phone landing compact and reflows at 320px', async ({
   }
 });
 
-test('fits the landing wordmark beside both header controls', async ({
+test('fits the landing wordmark beside the header controls', async ({
   page,
   baseURL,
 }) => {
@@ -51,7 +51,8 @@ test('fits the landing wordmark beside both header controls', async ({
   const header = page.getByRole('banner');
   const logo = header.getByRole('img', { name: title });
   const signIn = header.getByRole('link', { name: deck.landing.signIn });
-  const install = header.getByRole('button');
+  const install = header.getByRole('button', { name: 'ثبّت التطبيق' });
+  const theme = header.getByRole('button', { name: /المظهر/ });
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 844 });
     await page.goto('/');
@@ -63,7 +64,9 @@ test('fits the landing wordmark beside both header controls', async ({
       .poll(() => logo.evaluate((image: HTMLImageElement) => image.currentSrc))
       .toContain('/brand/roznama-' + source);
     const logoBox = required(await logo.boundingBox());
-    for (const action of width < 820 ? [signIn, install] : [signIn]) {
+    for (const action of width < 820
+      ? [signIn, theme, install]
+      : [signIn, theme]) {
       const actionBox = required(await action.boundingBox());
       expect(actionBox.x + actionBox.width).toBeLessThanOrEqual(logoBox.x);
       expect(
@@ -271,6 +274,11 @@ test('task titles identify each screen', async ({ page, baseURL }) => {
     ] as const) {
       await page.goto(path);
       await expect(page).toHaveTitle(title + suffix);
+      if (path === '/calendar') {
+        const heading = page.getByRole('heading', { level: 1, name: title });
+        await expect(heading).toHaveCount(1);
+        expect((await heading.boundingBox())?.height).toBe(1);
+      }
       await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
         'content',
         /\bnoindex\b/,
@@ -339,7 +347,7 @@ for (const marker of ['legacy', 'expired', 'unmatched'] as const) {
 }
 
 const lead = 'مواعيد النفاذ ونهاية الاستطلاعات، بالهجري والميلادي.';
-const installQuestion = 'كيف أثبّت روزنامة؟';
+const installQuestion = 'كيف أثبّت روزنامة الأنظمة؟';
 
 async function expectPhonePreview(page: Page) {
   const phone = page.locator('.landing-phone');
@@ -354,8 +362,11 @@ async function expectPhonePreview(page: Page) {
 }
 
 for (const colorScheme of ['light', 'dark'] as const) {
-  test.describe('Landing with OS preference ' + colorScheme, () => {
-    test.use({ colorScheme, serviceWorkers: 'block' });
+  test.describe('Landing with device theme ' + colorScheme, () => {
+    test.use({ serviceWorkers: 'block' });
+    test.beforeEach(async ({ page, baseURL }) =>
+      setDeviceTheme(page, colorScheme, required(baseURL)),
+    );
 
     test('closing action meets contrast requirements', async ({
       page,
@@ -555,6 +566,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.keyboard.press('Tab');
       await expect(
         header.getByRole('link', { name: copy.signIn }),
+      ).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(
+        header.getByRole('button', { name: /المظهر/ }),
       ).toBeFocused();
       await page.keyboard.press('Tab');
       const installButton = header.getByRole('button', { name: 'ثبّت التطبيق' });

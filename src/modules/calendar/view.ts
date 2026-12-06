@@ -1,6 +1,6 @@
 import { parseDate } from '@internationalized/date';
 import { parseGregorian } from '../sources/dates';
-import type { Day } from '../sources/types';
+import type { Day, SourceId } from '../sources/types';
 
 type Query = Record<string, string | string[] | undefined>;
 
@@ -13,18 +13,42 @@ export function monthInRange(month: string) {
   );
 }
 
-export function calendarMonthHref(month?: string, day?: Day) {
+export function matchesCalendarSource(source: SourceId, selected?: SourceId) {
+  return !selected || source === selected;
+}
+
+export function calendarListHref(
+  tab: 'upcoming' | 'recent',
+  source?: SourceId,
+) {
+  const search = new URLSearchParams();
+  if (tab === 'recent') search.set('tab', tab);
+  if (source) search.set('source', source);
+  return search.size ? '/calendar?' + search.toString() : '/calendar';
+}
+
+export function calendarMonthHref(
+  month?: string,
+  day?: Day,
+  source?: SourceId,
+) {
   const search = new URLSearchParams({ view: 'month' });
   if (month) search.set('month', month);
   if (day) search.set('day', day);
+  if (source) search.set('source', source);
   return '/calendar?' + search.toString();
 }
 
 export function readCalendarView(input: Query, today: Day) {
+  const source: SourceId | undefined =
+    input.source === 'uqn' || input.source === 'istitlaa'
+      ? input.source
+      : undefined;
   if (input.view !== 'month') {
     return {
       mode: 'list' as const,
       tab: input.tab === 'recent' ? ('recent' as const) : ('upcoming' as const),
+      source,
     };
   }
   const currentMonth = today.slice(0, 7);
@@ -41,6 +65,7 @@ export function readCalendarView(input: Query, today: Day) {
   return {
     mode: 'month' as const,
     month,
+    source,
     selectedDay: requested ?? (month === currentMonth ? today : from),
     window: { from, until },
   };

@@ -1,6 +1,6 @@
 'use client';
 
-import { installTitle } from '../copy';
+import { installedAppName, installTitle } from '../copy';
 import {
   AppWindowIcon,
   ExportIcon,
@@ -29,7 +29,7 @@ export function InstallGuide({ platform }: { platform: InstallPlatform }) {
   if (platform === 'chromium') {
     return (
       <>
-        <p>ثبّت روزنامة من قائمة Chrome.</p>
+        <p>ثبّت {installedAppName} من قائمة Chrome.</p>
         <ol className="install-steps">
           <li>افتح قائمة المتصفح (⋮).</li>
           <li>

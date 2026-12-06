@@ -165,6 +165,25 @@ test('finds the next active deadline across months using owner choices', async (
   expect(await readNextCalendarDeadline(db, owner, '2027-01-03')).toBeNull();
 });
 
+test('applies the source alongside owner choices, dates, and deadlines', async () => {
+  const owner = requiredFixture(await readCalendarOwner(db, ownerId));
+  const restricted = requiredFixture(await readCalendarOwner(db, otherId));
+  const from = '2026-12-02';
+  for (const source of ['uqn', 'istitlaa'] as const) {
+    const rows = await readFilteredEvents(db, owner, { from, source });
+    expect([...new Set(rows.map((row) => row.source))]).toEqual([source]);
+    expect(
+      await readNextCalendarDeadline(db, owner, from, source),
+    ).toMatchObject({ source });
+  }
+  expect(
+    await hasFilteredEvents(db, restricted, { from, source: 'istitlaa' }),
+  ).toBe(false);
+  expect(
+    await readNextCalendarDeadline(db, restricted, from, 'istitlaa'),
+  ).toBeNull();
+});
+
 test('shares the predicate with details and the feed', async () => {
   const { records, today } = requiredFixture(fixture);
   const owner = requiredFixture(await readCalendarOwner(db, ownerId));

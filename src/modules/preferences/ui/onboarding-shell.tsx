@@ -3,6 +3,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Wordmark } from '../../brand/wordmark';
 import { InstallHeaderButton } from '../../pwa/ui/install-provider';
+import { ThemeToggle } from '../../theme/controls';
 import { onboardingCopy as copy } from '../onboarding-copy';
 
 export function OnboardingShell({
@@ -13,6 +14,7 @@ export function OnboardingShell({
   headerAction,
   layout,
   home = false,
+  hideTitle = false,
 }: {
   title: string;
   back?: string;
@@ -21,6 +23,7 @@ export function OnboardingShell({
   headerAction?: ReactNode;
   layout?: 'calendar' | 'settings' | 'builder';
   home?: boolean;
+  hideTitle?: boolean;
 }) {
   return (
     <main
@@ -39,15 +42,12 @@ export function OnboardingShell({
           </Link>
         )}
         <Wordmark />
-        <h1>{title}</h1>
-        {headerAction ? (
-          <div className="header-actions">
-            {headerAction}
-            <InstallHeaderButton />
-          </div>
-        ) : (
+        <h1 className={hideTitle ? 'sr-only' : undefined}>{title}</h1>
+        <div className="header-actions">
+          {headerAction}
+          <ThemeToggle />
           <InstallHeaderButton />
-        )}
+        </div>
       </header>
       <div className="onboarding-content">{children}</div>
       {actions && <footer className="onboarding-actions">{actions}</footer>}

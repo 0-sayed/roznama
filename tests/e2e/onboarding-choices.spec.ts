@@ -6,6 +6,7 @@ import { captureOnboarding } from './onboarding-evidence';
 import {
   expectBuilderChoiceContrast,
   expectSelectionContrast,
+  setDeviceTheme,
 } from './choice-contrast';
 import { expectRtlIcon } from './rtl-icons';
 
@@ -19,8 +20,9 @@ test('choice states and focus meet contrast requirements on /build', async ({
 for (const scheme of ['light', 'dark'] as const) {
   test(`reminder chips show both selection states in ${scheme}`, async ({
     page,
+    baseURL,
   }) => {
-    await page.emulateMedia({ colorScheme: scheme });
+    await setDeviceTheme(page, scheme, baseURL);
     await page.goto('/reminders');
     const chips = page.locator('.onboarding-chip');
     await expectSelectionContrast(chips, scheme, true);
@@ -99,7 +101,7 @@ test('builds anonymous choices and opens every approved help sheet', async ({
   await expect(page.getByText(landingCopy.hero.lead)).toBeVisible();
   const install = page
     .locator('details')
-    .filter({ hasText: 'كيف أثبّت روزنامة؟' });
+    .filter({ hasText: 'كيف أثبّت روزنامة الأنظمة؟' });
   await expect(install.locator('summary')).toBeVisible();
   await expect(install.locator('ol')).toBeHidden();
   await expect(

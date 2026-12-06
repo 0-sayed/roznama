@@ -22,6 +22,8 @@ import {
   contrastRatio,
   expectEventBadgeContrast,
   expectSelectionContrast,
+  setDeviceTheme,
+  themeContrastColors,
 } from './choice-contrast';
 import { expectRtlIcon } from './rtl-icons';
 
@@ -166,7 +168,7 @@ if (process.env.T003_DETECTOR === '1') {
       );
       await expect(
         page.getByRole('heading', { name: 'روزنامتي', exact: true }),
-      ).toBeVisible();
+      ).toHaveCount(1);
       await detectLivePage(page, 'upcoming');
 
       await page.getByRole('link', { name: 'آخر 30 يوم' }).click();
@@ -409,7 +411,7 @@ for (const scenario of [
       );
       if (scenario === 'recent-only') {
         await expect(
-          page.getByText('ما فيه أحداث جاية في اختياراتك الحين.'),
+          page.getByText('ما فيه أحداث قادمة في اختياراتك الحين.'),
         ).toBeVisible();
         await capture(page, testInfo, 'empty-upcoming');
       }
@@ -480,7 +482,7 @@ for (const scenario of [
   );
 }
 
-test('keeps dark month controls and detail rows for either OS preference', async ({
+test('keeps month controls and detail rows in both themes', async ({
   page,
   baseURL,
 }, testInfo) => {
@@ -491,7 +493,7 @@ test('keeps dark month controls and detail rows for either OS preference', async
   );
   const record = requiredFixture(records.knownEffect);
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
+    await setDeviceTheme(page, colorScheme);
     await page.goto('/calendar');
     await expect(page.locator('.calendar-card-title').first()).toHaveCSS(
       'font-family',
@@ -526,7 +528,7 @@ test('keeps dark month controls and detail rows for either OS preference', async
       name: 'الشهر السابق',
       exact: true,
     });
-    const next = page.getByRole('link', { name: 'الشهر الجاي', exact: true });
+    const next = page.getByRole('link', { name: 'الشهر القادم', exact: true });
     await expectRtlIcon(previous, 'caretRight');
     await expectRtlIcon(next, 'caretLeft');
     const day = page.locator('[data-cell-day]:not([data-selected])').first();
@@ -534,7 +536,10 @@ test('keeps dark month controls and detail rows for either OS preference', async
     const marker = dayCell(page, today)
       .locator('.calendar-cell-dots span')
       .first();
-    await expect(marker).toHaveCSS('background-color', 'rgb(76, 179, 131)');
+    await expect(marker).toHaveCSS(
+      'background-color',
+      themeContrastColors[colorScheme].primary,
+    );
     const markerColors = await marker.evaluate((dot) => {
       const cell = dot.closest('[data-selected]');
       if (!cell) throw new Error('Missing selected calendar cell');
@@ -681,7 +686,7 @@ test('month view uses Riyadh defaults, dates and the selected agenda', async ({
   await page.keyboard.press('Enter');
   await expect(page.getByText('ما فيه أحداث في هذا اليوم.')).toBeVisible();
   await capture(page, testInfo, 'empty-day');
-  await page.getByRole('link', { name: 'الشهر الجاي' }).click();
+  await page.getByRole('link', { name: 'الشهر القادم' }).click();
   await expect(page.locator('section[data-day$="-01"]')).toBeVisible();
   await page.getByRole('link', { name: 'الشهر السابق' }).click();
   await expect(page.locator('section[data-day="' + today + '"]')).toBeVisible();
@@ -830,4 +835,93 @@ test('direct link denies unauthenticated and filtered owners without exposing de
     await other.close();
     await removeCalendarUser(otherEmail);
   }
+});
+
+test('source chips filter list, reminders, month dots and deadline without losing URL state', async ({
+  page,
+  baseURL,
+}) => {
+  const { records, today } = await openCalendar(
+    page,
+    requiredFixture(baseURL),
+    'populated',
+  );
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(
+    page
+      .getByRole('navigation', { name: 'الفترة' })
+      .getByRole('link', { name: 'القادمة', exact: true }),
+  ).toBeVisible();
+  const group = page.getByRole('navigation', { name: 'مصدر الأحداث' });
+  const all = group.getByRole('link', { name: 'الكل', exact: true });
+  const gazette = group.getByRole('link', { name: 'أم القرى', exact: true });
+  const consultation = group.getByRole('link', {
+    name: 'استطلاع',
+    exact: true,
+  });
+  const title = (record: keyof typeof records) =>
+    requiredFixture(records[record]).title;
+  await expect(all).toHaveAttribute('aria-current', 'page');
+  await expect(
+    page.getByRole('link', { name: 'القادمة', exact: true }),
+  ).toBeVisible();
+  await gazette.click();
+  await expect(page).toHaveURL(/source=uqn$/);
+  await expect(page.getByText(title('todayA'), { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(title('sameDayOpen'), { exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole('link', { name: 'آخر 30 يوم', exact: true }).click();
+  await expect(page).toHaveURL(/tab=recent&source=uqn$/);
+  await page.goBack();
+  await expect(gazette).toHaveAttribute('aria-current', 'page');
+  await page.getByRole('link', { name: 'الشهر', exact: true }).click();
+  await expect(page).toHaveURL(/view=month&source=uqn$/);
+  await expect(page.locator('.calendar-next-deadline')).toContainText(
+    title('knownEffect'),
+  );
+  const cell = dayCell(page, today);
+  const gazetteCount = Number(await cell.getAttribute('data-event-count'));
+  expect(gazetteCount).toBeGreaterThan(0);
+  await consultation.click();
+  await expect(consultation).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('.calendar-next-deadline')).toContainText(
+    title('sameDayClose'),
+  );
+  const consultationCount = Number(await cell.getAttribute('data-event-count'));
+  expect(consultationCount).toBeGreaterThan(0);
+  await expect(page.locator('.calendar-month')).not.toContainText(
+    title('todayA'),
+  );
+  await page.reload();
+  await expect(consultation).toHaveAttribute('aria-current', 'page');
+  await expect(
+    page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).resolves.toBe(true);
+  await all.click();
+  await expect(cell).toHaveAttribute(
+    'data-event-count',
+    String(gazetteCount + consultationCount),
+  );
+  await page.goto('/calendar?source=unknown');
+  await expect(all).toHaveAttribute('aria-current', 'page');
+});
+
+test('an empty source keeps the controls and displays a source-specific message', async ({
+  page,
+  baseURL,
+}) => {
+  await openCalendar(page, requiredFixture(baseURL), 'upcoming-only');
+  await page.goto('/calendar?source=istitlaa');
+  await expect(
+    page.getByText('ما فيه أحداث من استطلاع في هذه الفترة.'),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'الشهر', exact: true }).click();
+  await expect(page.locator('.calendar-grid')).toBeVisible();
+  await expect(
+    page.getByText('ما فيه أحداث من استطلاع في هذا اليوم.'),
+  ).toBeVisible();
+  await expect(page.locator('.calendar-next-deadline')).toHaveCount(0);
+  await page.getByRole('link', { name: 'الكل', exact: true }).click();
+  await expect(page).toHaveURL('/calendar?view=month');
 });

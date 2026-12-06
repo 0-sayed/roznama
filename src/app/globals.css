@@ -73,6 +73,30 @@
   --size-title-large: 35px;
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+  --page: #eef3f0;
+  --surface: #fdfefc;
+  --surface-2: #eef4f0;
+  --ink: #14302a;
+  --muted: #55685f;
+  --line: #d5e2da;
+  --accent: #17734b;
+  --on-accent: #f2f7f4;
+  --deep: #0f4d3f;
+  --on-deep: #f2f7f4;
+  --chip: #dcede3;
+  --chip-ink: #0f4d3f;
+  --bezel: #14302a;
+  --shade: rgba(20, 48, 42, 0.16);
+  --scrim: rgba(12, 30, 25, 0.42);
+  --success: #176248;
+  --warning: #405527;
+  --danger: #a12d25;
+  --on-danger: var(--surface);
+  --badge-deadline-bg: #e7eedc;
+}
+
 body {
   min-block-size: 100svh;
   margin: 0;
@@ -175,6 +199,28 @@ time,
   display: block;
   inline-size: 100%;
   block-size: auto;
+}
+
+:root[data-theme='light'] .brand-wordmark-horizontal {
+  position: relative;
+}
+
+:root[data-theme='light'] .brand-wordmark-horizontal img {
+  opacity: 0;
+}
+
+:root[data-theme='light'] .brand-wordmark-horizontal::after {
+  position: absolute;
+  inset: 0;
+  background: var(--wordmark);
+  mask: url('/brand/roznama-wordmark-horizontal.svg') center / contain no-repeat;
+  content: '';
+}
+
+@media (max-width: 359px) {
+  :root[data-theme='light'] header .brand-wordmark-horizontal::after {
+    mask-image: url('/brand/roznama-wordmark.svg');
+  }
 }
 .onboarding-back {
   display: grid;
@@ -493,6 +539,7 @@ time,
 
 .onboarding-chip,
 .settings-channel,
+.theme-options label,
 .calendar-tabs a,
 .calendar-mode a {
   min-inline-size: 44px;
@@ -515,6 +562,7 @@ time,
 }
 
 .settings-channel[aria-pressed='true'],
+.theme-options label:has(input:checked),
 :is(.calendar-tabs, .calendar-mode) a[aria-current='page'] {
   border-color: var(--primary);
   background: var(--chip);
@@ -534,6 +582,7 @@ time,
       .onboarding-option,
       .onboarding-chip,
       .settings-channel,
+      .theme-options label,
       .calendar-tabs a,
       .calendar-mode a
     ):not(:disabled):hover {
@@ -768,12 +817,18 @@ time,
   font-weight: 600;
 }
 
+.calendar-filters,
 .calendar-tabs,
 .calendar-mode {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   font-size: var(--size-control);
+}
+
+.calendar-filters {
+  align-items: center;
+  gap: 8px 20px;
 }
 
 .calendar-tabs a,
@@ -1211,6 +1266,10 @@ time,
   display: none;
 }
 
+.install-header-button > svg {
+  display: none;
+}
+
 @media (max-width: 820px) {
   .landing > header {
     gap: 8px;
@@ -1245,6 +1304,20 @@ time,
   .header-sign-in {
     --header-action-padding: 0;
     --header-sign-in-label: none;
+  }
+
+  .install-header-button {
+    --header-action-padding: 0;
+
+    inline-size: 44px;
+  }
+
+  .install-header-button > svg {
+    display: block;
+  }
+
+  .install-header-button > span {
+    display: none;
   }
 
   .landing > header > .brand-wordmark-horizontal {
@@ -1418,6 +1491,37 @@ time,
   padding: 8px;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.theme-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+}
+
+.theme-options legend {
+  padding-inline: 6px;
+  font-weight: 600;
+}
+
+.theme-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-inline: 12px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.theme-options input {
+  inline-size: 18px;
+  block-size: 18px;
+  accent-color: var(--primary);
 }
 
 .landing {

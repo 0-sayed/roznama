@@ -32,6 +32,7 @@ import {
 import {
   expectBuilderChoiceContrast,
   expectSelectionContrast,
+  setDeviceTheme,
 } from './choice-contrast';
 
 // Route-based failure fixtures need direct browser requests.
@@ -79,7 +80,8 @@ test('channel choices show both states with AA contrast', async ({
 }) => {
   await openSettings(page, requiredFixture(baseURL));
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
+    await setDeviceTheme(page, colorScheme);
+    await page.reload();
     await page
       .locator('.settings-row')
       .filter({ hasText: deck.settings.labels.channel })
@@ -532,10 +534,11 @@ test('delete confirmation contrast and focus', async ({ page, baseURL }) => {
   const cancel = dialog.getByRole('button', { name: deck.deletion.cancel });
   const confirm = dialog.getByRole('button', { name: deck.deletion.confirm });
   for (const [colorScheme, background, foreground] of [
-    ['light', 'rgb(243, 164, 160)', 'rgb(10, 20, 17)'],
+    ['light', 'rgb(161, 45, 37)', 'rgb(253, 254, 252)'],
     ['dark', 'rgb(243, 164, 160)', 'rgb(10, 20, 17)'],
   ] as const) {
-    await page.emulateMedia({ colorScheme });
+    await setDeviceTheme(page, colorScheme);
+    await page.reload();
     await open.click();
     await expect(
       dialog.getByText(deck.deletion.body, { exact: true }),
@@ -640,7 +643,7 @@ test('cancels_and_confirms_account_deletion', async ({ page, baseURL }) => {
 const evidenceDirectory = '/tmp/roznama-t005-evidence';
 const evidenceEnabled = process.env.ROZNAMA_T005_EVIDENCE === evidenceDirectory;
 
-test('keeps dark settings group outlines for either OS preference', async ({
+test('keeps settings group outlines in both themes', async ({
   page,
   baseURL,
 }) => {
@@ -654,7 +657,8 @@ test('keeps dark settings group outlines for either OS preference', async ({
   await expect(groups).toHaveCount(2);
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
+    await setDeviceTheme(page, colorScheme);
+    await page.reload();
     for (const group of await groups.all()) {
       await expect(group).toHaveCSS('border-width', '1px');
       await expect(group).toHaveCSS('border-style', 'solid');

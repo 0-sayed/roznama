@@ -130,11 +130,13 @@ export function InstallHeaderButton() {
     <button
       className="header-action install-header-button"
       type="button"
+      aria-label={installTitle}
       onClick={(event) => {
         install.activate(event.currentTarget);
       }}
     >
-      {installTitle}
+      <DownloadSimpleIcon aria-hidden="true" focusable="false" size={20} />
+      <span>{installTitle}</span>
     </button>
   );
 }

@@ -1,10 +1,11 @@
 import type { MetadataRoute } from 'next';
 import { brandAssetUrl } from '../modules/brand/asset-url';
+import { installedAppName } from '../modules/pwa/copy';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: 'روزنامة الأنظمة السعودية',
-    short_name: 'روزنامة',
+    short_name: installedAppName,
     lang: 'ar',
     dir: 'rtl',
     start_url: '/',

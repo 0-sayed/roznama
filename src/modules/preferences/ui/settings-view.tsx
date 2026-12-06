@@ -2,6 +2,7 @@
 
 import { PaperPlaneRightIcon } from '@phosphor-icons/react';
 import Link from 'next/link';
+import { ThemeOptions } from '../../theme/controls';
 import { useState } from 'react';
 import { InstallCard } from '../../pwa/ui/install-provider';
 import type { Channel } from '../../reminders/contracts';
@@ -326,6 +327,7 @@ export function SettingsView({
           </div>
         </div>
       </div>
+      <ThemeOptions />
       <InstallCard />
       <LegalLinks />
       <p className="onboarding-note">{copy.immediateNote}</p>

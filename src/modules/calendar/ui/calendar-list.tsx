@@ -1,7 +1,7 @@
 import { CalendarBlankIcon } from '@phosphor-icons/react/dist/ssr';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import type { Day } from '../../sources/types';
+import type { Day, SourceId } from '../../sources/types';
 import { calendarCopy } from '../copy';
 import { calendarDates } from '../dates';
 import { groupTimeline, type TimelineEntry } from '../presentation';
@@ -32,33 +32,23 @@ export function CalendarList({
   entries,
   today,
   tab,
+  source,
 }: {
   entries: TimelineEntry[];
   today: Day;
   tab: 'upcoming' | 'recent';
+  source?: SourceId;
 }) {
   const copy = calendarCopy.calendar;
   return (
     <>
-      <nav className="calendar-tabs" aria-label={copy.title}>
-        <Link
-          href="/calendar"
-          aria-current={tab === 'upcoming' ? 'page' : undefined}
-          prefetch={false}
-        >
-          {copy.tabs.up}
-        </Link>
-        <Link
-          href="/calendar?tab=recent"
-          aria-current={tab === 'recent' ? 'page' : undefined}
-          prefetch={false}
-        >
-          {copy.tabs.past}
-        </Link>
-      </nav>
       {entries.length === 0 ? (
         <p className="calendar-empty-tab">
-          {tab === 'recent' ? copy.noRecent : copy.noUpcoming}
+          {source
+            ? copy.noSourceInPeriod.replace('{source}', copy.sources[source])
+            : tab === 'recent'
+              ? copy.noRecent
+              : copy.noUpcoming}
         </p>
       ) : (
         groupTimeline(entries).map(({ month, days }) => (
