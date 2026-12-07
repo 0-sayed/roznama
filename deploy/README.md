@@ -4,7 +4,7 @@
 
 | Gate                            | State    | Evidence                                                                                                           |
 | ------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------ |
-| Staging DNS A record            | Done     | The owner reports that `roznama.bandai.sa` points to `158.220.80.120`.                                             |
+| Staging DNS A record            | Done     | The owner reports that `roznamaksa.com` points to `158.220.80.120`.                                                |
 | Resend SMTP sender              | Done     | The owner reports sender verification.                                                                             |
 | Staging host and GHCR           | Pending  | Bootstrap the host and make the package public.                                                                    |
 | Staging HTTPS and proxy privacy | Pending  | Make sure that HTTPS is valid, client IP replacement works, and synthetic feed credentials stay out of proxy logs. |
@@ -17,7 +17,7 @@
 
 ## First staging deploy
 
-Staging uses `/opt/roznama-staging`, Compose project `roznama_staging`, and `127.0.0.1:13210`. Its public origin is `https://roznama.bandai.sa`. PostgreSQL 17 has no host port.
+Staging uses `/opt/roznama-staging`, Compose project `roznama_staging`, and `127.0.0.1:13210`. Its public origin is `https://roznamaksa.com`. PostgreSQL 17 has no host port.
 
 1. Create the deploy key on your computer.
 
@@ -55,12 +55,14 @@ Staging uses `/opt/roznama-staging`, Compose project `roznama_staging`, and `127
 7. Make sure that the health response shows the merged commit SHA in `revision`.
 
    ```bash
-   curl -s https://roznama.bandai.sa/api/health
+   curl -s https://roznamaksa.com/api/health
    ```
 
 Use the reviewed bootstrap again to change the root-owned tooling. Keep application releases in GitHub Actions.
 
-To enable Google sign-in, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the staging environment file. Register `https://roznama.bandai.sa/api/auth/callback/google` as the OAuth redirect URI. Use the Google web client ID ending in `.apps.googleusercontent.com` and a secret without whitespace. Bootstrap preserves the pair on reruns. Leave both values empty or absent to use email OTP alone.
+Bootstrap refuses to replace a staging Caddy block that renders a different domain. To change the domain, point the new DNS name at the VPS first. Then delete the lines from `# BEGIN ROZNAMA STAGING` to `# END ROZNAMA STAGING` in the shared Caddyfile, validate, and reload Caddy. Then run the reviewed bootstrap again. It rewrites the origin settings, installs the new block, and records the new origin for releases. Before you run it, set `APP_ORIGIN` and `BETTER_AUTH_URL` to the new HTTPS origin and `ROZNAMA_DOMAIN` to the new hostname in the staging environment file, because bootstrap rejects a different value instead of rewriting it. Also change `SMTP_FROM` to an address on the verified sender domain.
+
+To enable Google sign-in, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in the staging environment file. Register `https://roznamaksa.com/api/auth/callback/google` as the OAuth redirect URI. Use the Google web client ID ending in `.apps.googleusercontent.com` and a secret without whitespace. Bootstrap preserves the pair on reruns. Leave both values empty or absent to use email OTP alone.
 
 After you save `/opt/roznama-staging/.env`, run the next staging release through GitHub Actions to recreate the `web` container. Make sure that the staging sign-in page offers Google after the release passes its readiness checks.
 
@@ -86,7 +88,7 @@ Create the `production` GitHub Environment with `main` as its only deployment br
 
 Keep production secrets empty until its host setup is approved. Production uses `/opt/roznama`, project `roznama`, and `127.0.0.1:3200`. Provision a separate SSH account with the forced `roznama-cd production` command, its own credentials, and its approved origin. Use the [production environment example](.env.example) for the host settings. Configure off-host backup before release.
 
-The production workflow accepts the staging last-good SHA and digest. It reuses that image and requires the Environment review. The host rejects a tuple that differs from staging last good. If the owner approves using `roznama.bandai.sa` for production, move staging to a different verified HTTPS origin before the cutover.
+The production workflow accepts the staging last-good SHA and digest. It reuses that image and requires the Environment review. The host rejects a tuple that differs from staging last good. If the owner approves using `roznamaksa.com` for production, move staging to a different verified HTTPS origin before the cutover.
 
 ## Backup and recovery
 
@@ -122,7 +124,7 @@ Compare row counts and migration history. Test the compatible app digest against
 
 ## Source and delivery gates
 
-The owner approved live source access on roznama.bandai.sa. The host uses the `/opt/roznama-staging` path and the `roznama_staging` project. Set `SOURCE_USER_AGENT` on that host. Pause dispatch during the operator's first `fetch --live --silent` load with the active digest. Make sure that both sources report success in `/admin` and that the silent load creates zero notification jobs.
+The owner approved live source access on roznamaksa.com. The host uses the `/opt/roznama-staging` path and the `roznama_staging` project. Set `SOURCE_USER_AGENT` on that host. Pause dispatch during the operator's first `fetch --live --silent` load with the active digest. Make sure that both sources report success in `/admin` and that the silent load creates zero notification jobs.
 
 After the silent load, scheduled fetch runs at 07:30 and 17:30 in Asia/Riyadh. The manual claim job runs every minute and fetches only for a queued request. Dispatch runs every 15 minutes, and backup runs daily at 02:15 in Asia/Riyadh.
 
