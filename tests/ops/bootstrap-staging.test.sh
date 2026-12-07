@@ -201,9 +201,9 @@ docker_local() {
         else file="$scratch/container-candidate"; fi
       fi
       if grep -q '^debug-fixture' "$file"; then echo '{"logging":{"logs":{"default":{"level":"DEBUG"}}}}'
-      elif grep -q '^conflict-fixture' "$file"; then echo '{"match":[{"host":["roznama.bandai.sa"]}]}'
+      elif grep -q '^conflict-fixture' "$file"; then echo '{"match":[{"host":["roznamaksa.com"]}]}'
       elif grep -q '^# BEGIN ROZNAMA STAGING' "$file"; then
-        echo '{"routes":[{"match":[{"host":["roznama.bandai.sa"]}]}],"errors":{"routes":[{"match":[{"host":["roznama.bandai.sa"]}]}]}}'
+        echo '{"routes":[{"match":[{"host":["roznamaksa.com"]}]}],"errors":{"routes":[{"match":[{"host":["roznamaksa.com"]}]}]}}'
       else echo '{}'
       fi ;;
     *'fixture-caddy caddy validate --adapter caddyfile --config '*)

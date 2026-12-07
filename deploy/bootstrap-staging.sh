@@ -4,7 +4,7 @@ umask 077
 
 bootstrap_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 source "$bootstrap_dir/host-lib.sh"
-staging_domain=roznama.bandai.sa
+staging_domain=roznamaksa.com
 node_base='node:22.23.2-bookworm-slim@sha256:48e4b67d85f87bd551df43704e24d252f56cc5f8e9718841aace50f19948f0f9'
 
 normalize_key() (
@@ -114,7 +114,7 @@ audit_caddy() {
   jq -e --arg domain "$staging_domain" --argjson count "$expected" '
     all(.logging.logs[]?; (.level // "" | ascii_upcase) != "DEBUG") and
     ([.. | objects | .host? | arrays | .[] | ascii_downcase | rtrimstr(".") |
-      select(.==$domain or .=="*.bandai.sa" or .=="*")] | unique | length==$count)
+      select(.==$domain or .=="*.roznamaksa.com" or .=="*")] | unique | length==$count)
   ' <<<"$adapted" >/dev/null 2>&1
 }
 
@@ -222,6 +222,7 @@ install_caddy() (
   {
     printf '# BEGIN ROZNAMA STAGING\n'
     sed -e "s/__ROZNAMA_DOMAIN__/$staging_domain/g" -e 's/__ROZNAMA_BIND_PORT__/13210/g' "$snippet"
+    printf '\nwww.%s {\n\tredir https://%s{uri} permanent\n}\n' "$staging_domain" "$staging_domain"
     printf '# END ROZNAMA STAGING\n'
   } >"$block" || fail 'Cannot render the staging Caddy site.'
   if grep -q '^# \(BEGIN\|END\) ROZNAMA STAGING' "$original"; then
@@ -537,7 +538,7 @@ main() {
   done
   systemctl daemon-reload
   install_caddy "$bootstrap_dir/Caddyfile.roznama"
-  printf '{"origin":"https://roznama.bandai.sa"}\n' | atomic_write "$root/state/bootstrap-ready"
+  printf '{"origin":"https://roznamaksa.com"}\n' | atomic_write "$root/state/bootstrap-ready"
   printf 'Deploy public key: %s\n' "$key"
   printf '%s\n' "$key" | ssh-keygen -lf /dev/stdin
   printf 'SSH host fingerprint: %s\n' "$host_fingerprint"

@@ -11,11 +11,11 @@ mode, env_path, root, email, fingerprint = sys.argv[1:]
 path = Path(env_path)
 smtp = {"SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASSWORD", "SMTP_FROM"}
 hex_secret = re.compile(r"[a-f0-9]{64}")
-origin = "https://roznama.bandai.sa"
+origin = "https://roznamaksa.com"
 fixed = {
     "APP_ORIGIN": origin,
     "BETTER_AUTH_URL": origin,
-    "ROZNAMA_DOMAIN": "roznama.bandai.sa",
+    "ROZNAMA_DOMAIN": "roznamaksa.com",
     "ROZNAMA_BIND_PORT": "13210",
     "TZ": "Asia/Riyadh",
     "POSTGRES_DB": "roznama_staging",

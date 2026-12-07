@@ -30,7 +30,8 @@ Each entry records an owner decision or a pending default. Pending defaults guid
 | D24 | 2026-12-06 | decided | Use the client green palette in dark mode on every device. Remove the light and system themes. D26 restores light mode. | The client approved one appearance to replace the paper, navy, and brass themes. |
 | D25 | 2026-12-06 | decided | Use «روزنامة الأنظمة السعودية» as the brand and «أنشئ روزنامتي» as the builder action. | The client approved the full name and the new Arabic action. |
 | D26 | 2026-12-06 | decided | Amend D24 for T012. Keep dark as the default on every device and restore the client light palette as an explicit device choice. Keep the browser theme color, manifest colors, landing phone screenshots, and email dark. Hide the visible calendar heading, use «القادمة», and add a URL-based source filter. Name the installed app «روزنامة الأنظمة». | Apply the second round of client feedback while preserving the accessible calendar name and the full brand name. |
+| D27 | 2026-12-07 | decided | Amend D18. Move the public origin from `https://roznama.bandai.sa` to `https://roznamaksa.com`, with `www.roznamaksa.com` redirecting to it. Send mail from the verified `roznamaksa.com` Resend domain. Retire the old hostname without a redirect. | The client chose the new domain and accepted downtime and lost sessions during the cutover. |
 
 ## Open questions
 
-The production origin needs owner approval. The default is `https://roznama.bandai.sa` at cutover. If the owner approves that origin, move staging to a separate verified HTTPS origin first.
+The production origin needs owner approval. The default is `https://roznamaksa.com` at cutover. If the owner approves that origin, move staging to a separate verified HTTPS origin first.

@@ -21,7 +21,7 @@ sys.stdout.buffer.write(record)
 read -r sha digest sequence <<<"$record"
 if [[ $1 == staging ]]; then
   [[ $sequence != 0 ]] || exit 2
-  origin=https://roznama.bandai.sa
+  origin=https://roznamaksa.com
 else
   [[ $sequence == 0 ]] || exit 2
   origin=''
