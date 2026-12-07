@@ -82,6 +82,7 @@ test('uses the app origin for the only image and link, and stays below 100 KB', 
   expect($('a').text()).toBe('staging.example.test:8443');
   expect(text.split('\n').at(-1)).toBe(appOrigin);
   expect(html + text).not.toContain('roznamaksa.com');
+  expect(html + text).not.toContain('roznama.bandai.sa');
   expect($('script, iframe, link, object, embed')).toHaveLength(0);
   expect(html).not.toMatch(/@import|url\s*\(|\son\w+=/i);
   expect(Buffer.byteLength(html + text)).toBeLessThan(100_000);
