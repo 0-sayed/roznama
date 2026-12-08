@@ -57,6 +57,7 @@ function viewport(points: [number, number][]): Feature<MultiPoint> | undefined {
   };
   const [west, east] = span(lons, 12, 56);
   const [south, north] = span(lats, 8, 30);
+  if (west < -180 || east > 180) return undefined;
   return {
     type: 'Feature',
     properties: null,

@@ -49,12 +49,17 @@ it('summarizes users by country, activity, sign-in method, and delivery', async 
         },
         { id: u5, name: '', email: u5 + '@example.test', createdAt: ago(3) },
       ]);
-      const session = (userId: string, ipAddress: string, updatedAt: Date) => ({
+      const session = (
+        userId: string,
+        ipAddress: string,
+        createdAt: Date,
+        updatedAt = createdAt,
+      ) => ({
         id: randomUUID(),
         token: randomUUID(),
         userId,
         ipAddress,
-        createdAt: updatedAt,
+        createdAt,
         updatedAt,
         expiresAt: new Date(now.getTime() + 86_400_000),
       });
@@ -63,7 +68,7 @@ it('summarizes users by country, activity, sign-in method, and delivery', async 
         .values([
           session(u1, '8.8.8.8', ago(1)),
           session(u2, '212.26.17.1', ago(3)),
-          session(u3, '212.26.17.1', ago(40)),
+          session(u3, '212.26.17.1', ago(40), ago(15)),
           session(u3, '8.8.8.8', ago(20)),
           session(u5, '10.0.0.1', ago(1 / 24)),
         ]);
@@ -127,4 +132,46 @@ it('summarizes users by country, activity, sign-in method, and delivery', async 
     pushDevices: 1,
     calendarFeeds: 1,
   });
+});
+
+it('keeps the other insights when the country database cannot be read', async () => {
+  await migrateOnboardingDb();
+  let result: Awaited<ReturnType<typeof readUserInsights>> | undefined;
+  await expect(
+    db.transaction(async (tx) => {
+      await tx.delete(users);
+      const user = 'geo-' + randomUUID();
+      await tx.insert(users).values([
+        {
+          id: user,
+          name: '',
+          email: user + '@example.test',
+          createdAt: ago(1),
+        },
+        {
+          id: user + '-stored',
+          name: '',
+          email: user + '-stored@example.test',
+          createdAt: ago(1),
+          country: 'SA',
+        },
+      ]);
+      await tx.insert(sessions).values({
+        id: randomUUID(),
+        token: randomUUID(),
+        userId: user,
+        ipAddress: '8.8.8.8',
+        expiresAt: new Date(now.getTime() + 86_400_000),
+      });
+      result = await readUserInsights(tx, now, () => {
+        throw new Error('unreadable country database');
+      });
+      throw new Error('fixture rollback');
+    }),
+  ).rejects.toThrow('fixture rollback');
+  expect(result?.total).toBe(2);
+  expect(result?.countries).toEqual([
+    { country: 'SA', count: 1 },
+    { country: null, count: 1 },
+  ]);
 });

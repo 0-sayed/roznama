@@ -9,6 +9,7 @@ import {
   users,
 } from '../../server/db/schema';
 import { countryForIp } from '../../server/geo/country';
+import { logger, safeFailure } from '../../server/logging';
 import type { Transaction } from '../reminders/gate';
 
 const day = 86_400_000;
@@ -22,6 +23,7 @@ export type UserInsights = Awaited<ReturnType<typeof readUserInsights>>;
 export async function readUserInsights(
   db: ReturnType<typeof getDb> | Transaction,
   now: Date,
+  lookup: (ip: string | null) => string | null = countryForIp,
 ) {
   const since = (days: number) => new Date(now.getTime() - days * day);
   const latestIp = db
@@ -31,7 +33,11 @@ export async function readUserInsights(
     })
     .from(sessions)
     .where(isNotNull(sessions.ipAddress))
-    .orderBy(sessions.userId, sql`${sessions.updatedAt} desc`)
+    .orderBy(
+      sessions.userId,
+      sql`${sessions.createdAt} desc`,
+      sql`${sessions.id} desc`,
+    )
     .as('latest_ip');
   const [totals] = await db
     .select({
@@ -74,9 +80,23 @@ export async function readUserInsights(
     .from(calendarFeeds);
   const total = totals?.total ?? 0;
 
+  let lookupFailed = false;
+  const resolve = (ip: string | null) => {
+    if (lookupFailed) return null;
+    try {
+      return lookup(ip);
+    } catch (error) {
+      lookupFailed = true;
+      logger.error(
+        { event: 'admin.country_lookup_failed', ...safeFailure(error) },
+        'Admin country lookup failed',
+      );
+      return null;
+    }
+  };
   const byCountry = new Map<string | null, number>();
   for (const { country, ip } of people) {
-    const code = country ?? countryForIp(ip);
+    const code = country ?? resolve(ip);
     byCountry.set(code, (byCountry.get(code) ?? 0) + 1);
   }
   const countries = [...byCountry]

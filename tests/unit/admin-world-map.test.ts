@@ -39,6 +39,14 @@ describe('buildWorldMap', () => {
     expect(inside(map)).toBe(true);
   });
 
+  it('keeps markers near the antimeridian on the map', () => {
+    for (const country of ['NZ', 'FJ']) {
+      const map = buildWorldMap([{ country, count: 1 }]);
+      expect(map.markers.map((marker) => marker.country)).toEqual([country]);
+      expect(inside(map)).toBe(true);
+    }
+  });
+
   it('shows the whole world without markers when no country is known', () => {
     const map = buildWorldMap([{ country: null, count: 3 }]);
     expect(map.markers).toEqual([]);
