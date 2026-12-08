@@ -35,15 +35,22 @@ function time(name: string) {
   return timestamp(name, { withTimezone: true, mode: 'date' });
 }
 
-export const users = pgTable('users', {
-  id: text('id').primaryKey(),
-  name: text('name').notNull(),
-  email: text('email').notNull().unique(),
-  emailVerified: boolean('email_verified').notNull().default(false),
-  image: text('image'),
-  createdAt: time('created_at').notNull().defaultNow(),
-  updatedAt: time('updated_at').notNull().defaultNow(),
-});
+export const users = pgTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    email: text('email').notNull().unique(),
+    emailVerified: boolean('email_verified').notNull().default(false),
+    image: text('image'),
+    createdAt: time('created_at').notNull().defaultNow(),
+    updatedAt: time('updated_at').notNull().defaultNow(),
+    country: text('country'),
+  },
+  (table) => [
+    check('users_country_check', sql`${table.country} ~ '^[A-Z]{2}$'`),
+  ],
+);
 
 export const sessions = pgTable(
   'sessions',

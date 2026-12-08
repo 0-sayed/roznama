@@ -99,6 +99,20 @@ test('admin renders healthy, incident and unavailable views', async ({
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
       ).toBe(true);
+      const users = page.getByRole('region', {
+        name: 'المستخدمون',
+        exact: true,
+      });
+      await expect(users.locator('dt').first()).toHaveText('إجمالي المستخدمين');
+      await expect(
+        users.getByRole('img', { name: 'المستخدمون حسب الدولة' }),
+      ).toBeVisible();
+      await expect(
+        users.getByRole('table', { name: 'عدد المستخدمين في كل دولة' }),
+      ).toBeVisible();
+      await expect(
+        users.getByRole('list', { name: /المستخدمون الجدد أسبوعيًا/ }),
+      ).toBeVisible();
       for (const name of ['أم القرى', 'استطلاع']) {
         const source = page.getByRole('region', { name, exact: true });
         await expect(source.locator('dt').first()).toHaveText('البيانات');

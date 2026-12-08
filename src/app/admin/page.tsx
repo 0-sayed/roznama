@@ -9,6 +9,8 @@ import {
 } from '@/modules/admin/diagnostics';
 import styles from '@/modules/admin/ui/admin.module.css';
 import { ManualFetchForm } from '@/modules/admin/ui/manual-fetch-form';
+import { UserInsightsPanel } from '@/modules/admin/ui/user-insights';
+import { readUserInsights } from '@/modules/admin/user-insights';
 import { requireAdmin } from '@/modules/auth/guards';
 import { getDb } from '@/server/db/client';
 import { readShellEnv } from '@/server/env/schema';
@@ -95,11 +97,16 @@ export const metadata = { title: 'الإدارة' };
 export default async function AdminPage() {
   if (!(await requireAdmin(await headers()))) notFound();
   const now = new Date();
-  const [result, backup] = await Promise.all([
-    loadAdminDiagnostics(() =>
-      readAdminDiagnostics(getDb(readShellEnv(process.env).databaseUrl), now),
-    ),
+  const db = getDb(readShellEnv(process.env).databaseUrl);
+  const [result, backup, users] = await Promise.all([
+    loadAdminDiagnostics(() => readAdminDiagnostics(db, now)),
     readBackupStatus(now),
+    loadAdminDiagnostics(() =>
+      db.transaction((tx) => readUserInsights(tx, now), {
+        isolationLevel: 'repeatable read',
+        accessMode: 'read only',
+      }),
+    ),
   ]);
   const diagnostics = result.state === 'available' ? result.data : null;
 
@@ -111,6 +118,13 @@ export default async function AdminPage() {
         <p role="alert">تعذّرت قراءة تشخيصات التشغيل.</p>
       )}
       <div className={styles.grid}>
+        {users.state === 'available' ? (
+          <UserInsightsPanel insights={users.data} />
+        ) : (
+          <p role="alert" className={styles.wide}>
+            تعذّرت قراءة إحصاءات المستخدمين.
+          </p>
+        )}
         {(['uqn', 'istitlaa'] as const).map((source) => {
           const health = diagnostics?.sources.find(
             (row) => row.source === source,
