@@ -8,6 +8,7 @@ import { optionalAuthProvider, readShellEnv } from '../../server/env/schema';
 import { googleProvider } from './google';
 import { loginEmailOtp, type LoginCodeTransport } from './email-otp';
 import { createSmtpTransport } from './smtp';
+import { recordSessionCountry } from './country';
 import { authOrigin } from './origin';
 
 export function createRoznamaAuth({
@@ -63,6 +64,11 @@ export function createRoznamaAuth({
     }),
     socialProviders: google ? { google: googleProvider(google) } : {},
     plugins: sendLoginCode ? [loginEmailOtp(secret, sendLoginCode)] : [],
+    databaseHooks: {
+      session: {
+        create: { after: (session) => recordSessionCountry(db, session) },
+      },
+    },
     session: { cookieCache: { enabled: false } },
     account: {
       encryptOAuthTokens: true,

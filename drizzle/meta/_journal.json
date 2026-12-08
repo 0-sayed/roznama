@@ -43,6 +43,13 @@
       "when": 1796210329845,
       "tag": "0005_t006_source_request_pacing",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796722244395,
+      "tag": "0006_t013_admin_user_insights",
+      "breakpoints": true
     }
   ]
 }

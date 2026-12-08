@@ -15,6 +15,6 @@
     "tests/**/*.{ts,mjs}",
     "*.config.{ts,mjs}"
   ],
-  "ignoreDependencies": ["tsx"],
+  "ignoreDependencies": ["tsx", "@ip-location-db/dbip-country-mmdb"],
   "vitest": { "config": ["vitest.config.ts", "vitest.integration.config.ts"] }
 }

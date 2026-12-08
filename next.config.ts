@@ -4,6 +4,7 @@ import {
 } from 'next/constants';
 import type { NextConfig } from 'next';
 import './scripts/pilot-robots.mjs';
+import { countryDatabasePath } from './src/server/geo/country';
 
 export default function configureNext(phase: string): NextConfig {
   return {
@@ -19,6 +20,7 @@ export default function configureNext(phase: string): NextConfig {
     logging: { incomingRequests: { ignore: [/^\/cal(?:[/?]|$)/] } },
     experimental: { optimizePackageImports: ['@phosphor-icons/react'] },
     serverExternalPackages: ['pino', 'pg'],
+    outputFileTracingIncludes: { '/**': ['./' + countryDatabasePath] },
     async headers() {
       return [
         {
