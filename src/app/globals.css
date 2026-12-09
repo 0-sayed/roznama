@@ -541,7 +541,8 @@ time,
 .settings-channel,
 .theme-options label,
 .calendar-tabs a,
-.calendar-mode a {
+.calendar-mode a,
+.landing-install-tabs button {
   min-inline-size: 44px;
   min-block-size: 44px;
   border: 1px solid var(--control-border);
@@ -563,7 +564,8 @@ time,
 
 .settings-channel[aria-pressed='true'],
 .theme-options label:has(input:checked),
-:is(.calendar-tabs, .calendar-mode) a[aria-current='page'] {
+:is(.calendar-tabs, .calendar-mode) a[aria-current='page'],
+.landing-install-tabs button[aria-selected='true'] {
   border-color: var(--primary);
   background: var(--chip);
   color: var(--chip-ink);
@@ -584,7 +586,8 @@ time,
       .settings-channel,
       .theme-options label,
       .calendar-tabs a,
-      .calendar-mode a
+      .calendar-mode a,
+      .landing-install-tabs button
     ):not(:disabled):hover {
     text-decoration: underline;
     text-underline-offset: 0.18em;
@@ -819,7 +822,8 @@ time,
 
 .calendar-filters,
 .calendar-tabs,
-.calendar-mode {
+.calendar-mode,
+.landing-install-tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -832,7 +836,8 @@ time,
 }
 
 .calendar-tabs a,
-.calendar-mode a {
+.calendar-mode a,
+.landing-install-tabs button {
   display: grid;
   place-items: center;
   padding: 8px 14px;
@@ -1756,6 +1761,54 @@ time,
 
 .landing-channel p {
   text-wrap: pretty;
+}
+
+.landing-install {
+  text-align: center;
+}
+
+.landing-install > p {
+  margin-inline: auto;
+}
+
+.landing-install-tabs {
+  justify-content: center;
+}
+
+.landing-install-tabs button {
+  display: inline-flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.landing-install-card {
+  display: grid;
+  gap: 1rem;
+  max-inline-size: 40rem;
+  margin-block-start: 1rem;
+  margin-inline: auto;
+  text-align: start;
+  padding: clamp(1rem, 3vw, 1.5rem);
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+
+.landing-install-card .install-steps {
+  color: var(--ink);
+  line-height: 1.7;
+}
+
+.landing-section .landing-install-note {
+  margin: 0;
+  text-align: center;
+  font-size: var(--size-meta);
+}
+
+@media (display-mode: standalone) {
+  .landing-install {
+    display: none;
+  }
 }
 
 .landing-faq {

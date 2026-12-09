@@ -347,7 +347,32 @@ for (const marker of ['legacy', 'expired', 'unmatched'] as const) {
 }
 
 const lead = 'مواعيد النفاذ ونهاية الاستطلاعات، بالهجري والميلادي.';
-const installQuestion = 'كيف أثبّت روزنامة الأنظمة؟';
+
+async function expectInstallTabs(page: Page) {
+  const { install } = deck.landing;
+  const section = page.getByRole('region', { name: install.title });
+  await expect(section).toBeVisible();
+  await expect(section.getByText(install.note)).toBeVisible();
+  const ios = section.getByRole('tab', { name: install.ios.tab });
+  const android = section.getByRole('tab', { name: install.android.tab });
+  await expect(ios).toHaveAttribute('aria-selected', 'true');
+  const panel = section.getByRole('tabpanel');
+  await expect(panel).toHaveCount(1);
+  await expect(panel.getByRole('listitem')).toHaveCount(4);
+  await expect(panel).toContainText(install.ios.open);
+  await expect(panel).toContainText('إضافة إلى الشاشة الرئيسية');
+  await ios.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(android).toBeFocused();
+  await expect(android).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('listitem')).toHaveCount(
+    install.android.steps.length,
+  );
+  await expect(panel).toContainText(required(install.android.steps[0]));
+  await page.keyboard.press('Home');
+  await expect(ios).toBeFocused();
+  await expect(ios).toHaveAttribute('aria-selected', 'true');
+}
 
 async function expectPhonePreview(page: Page) {
   const phone = page.locator('.landing-phone');
@@ -520,6 +545,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       const copy = deck.landing;
       await expect(page.locator('main > section > h2')).toHaveText([
         copy.sources.title,
+        copy.install.title,
         'كيف توصلك المواعيد؟',
         copy.faq.title,
         'خلّ المواعيد اللي تهمّك في روزنامتك.',
@@ -615,17 +641,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await expect(text).toBeHidden();
         await expectRtlIcon(summary, 'caretDown');
       }
-      const install = page
-        .locator('summary')
-        .filter({ hasText: installQuestion });
-      const steps = install.locator('..').locator('ol');
-      await expect(steps).toBeHidden();
-      await expectRtlIcon(install, 'caretDown');
-      await install.press('Enter');
-      await expect(steps).toBeVisible();
-      await expectRtlIcon(install, 'caretDown', 'matrix(-1, 0, 0, -1, 0, 0)');
-      await install.press('Enter');
-      await expect(steps).toBeHidden();
+      await expectInstallTabs(page);
       await heroAction.press('Enter');
       await expect(page).toHaveURL(/\/build$/);
       const next = page.getByRole('button', { name: deck.builder.next });
@@ -657,19 +673,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await blockExternalBrowserRequests(page.context(), required(baseURL));
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.goto('/');
-      const summary = page
-        .locator('summary')
-        .filter({ hasText: installQuestion });
+      const tab = page.getByRole('tab', {
+        name: deck.landing.install.android.tab,
+      });
       for (const locator of [
         page.locator('.landing-hero'),
         page.locator('.landing-phone img').first(),
-        summary,
+        tab,
       ]) {
         await expect(locator).toHaveCSS('animation-name', 'none');
         await expect(locator).toHaveCSS('transition-duration', '0s');
       }
-      await summary.click();
-      await expect(summary.locator('..').getByRole('list')).toBeVisible();
+      await tab.click();
+      await expect(
+        page.getByRole('tabpanel').getByRole('listitem'),
+      ).toHaveCount(deck.landing.install.android.steps.length);
     });
 
     test.describe('server HTML', () => {
@@ -726,4 +744,30 @@ test('the phone demo scrolls, pauses, and shows one static screen with reduced m
   await expect(demo.getByRole('button')).toHaveCount(0);
   await expect(demo.getByRole('img')).toHaveCount(1);
   await expect(screen).toHaveCSS('animation-name', 'none');
+});
+
+test('install guide opens on the Android tab and hides once installed', async ({
+  page,
+  baseURL,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium');
+  await blockExternalBrowserRequests(page.context(), required(baseURL));
+  const { install } = deck.landing;
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', {
+      get: () =>
+        'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    });
+  });
+  await page.goto('/');
+  const section = page.getByRole('region', { name: install.title });
+  await expect(
+    section.getByRole('tab', { name: install.android.tab }),
+  ).toHaveAttribute('aria-selected', 'true');
+  await expect(section.getByRole('tabpanel')).toContainText(
+    required(install.android.steps[1]),
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  await expect(section).toHaveCount(0);
 });
