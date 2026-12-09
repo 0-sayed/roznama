@@ -10,7 +10,6 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
-import { FaqItem } from '../../landing/faq-item';
 import { installChanged } from '../install-bootstrap';
 import {
   detectInstallPlatform,
@@ -19,7 +18,7 @@ import {
   type InstallPlatform,
 } from '../platform';
 import { installTitle } from '../copy';
-import { InstallGuide, InstallSheet } from './install-sheet';
+import { InstallSheet } from './install-sheet';
 
 const snoozeKey = 'roznama:pwa-snoozed-until';
 const snoozeDuration = 14 * 24 * 60 * 60 * 1000;
@@ -31,6 +30,14 @@ function getPlatform(): InstallPlatform | null {
   const platform = detectInstallPlatform(navigator);
   if (platform === 'external' || platform === 'ios') return platform;
   return window.roznamaInstall?.prompt ? 'chromium' : platform;
+}
+
+function installed() {
+  return !!window.roznamaInstall?.installed || isStandalone();
+}
+
+export function useInstalled() {
+  return useSyncExternalStore(subscribe, installed, () => false);
 }
 
 function snoozedUntil() {
@@ -171,15 +178,5 @@ export function InstallCard() {
         </button>
       </div>
     </section>
-  );
-}
-
-export function InstallFaq({ title }: { title: string }) {
-  const install = useContext(InstallContext);
-  if (!install?.platform) return null;
-  return (
-    <FaqItem question={title}>
-      <InstallGuide platform={install.platform} />
-    </FaqItem>
   );
 }

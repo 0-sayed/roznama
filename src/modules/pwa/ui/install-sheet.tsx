@@ -9,7 +9,7 @@ import {
 import { useEffect, useId, useRef } from 'react';
 import type { InstallPlatform } from '../platform';
 
-const safariSteps = [
+export const safariSteps = [
   [
     ExportIcon,
     'افتح قائمة ••• واضغط «مشاركة». إذا ظهر زر المشاركة مباشرة، اضغط عليه.',
@@ -18,7 +18,7 @@ const safariSteps = [
   [AppWindowIcon, 'خلّ «فتح كتطبيق ويب» مفعّل، ثم اضغط «إضافة».'],
 ] as const;
 
-export function InstallGuide({ platform }: { platform: InstallPlatform }) {
+function InstallGuide({ platform }: { platform: InstallPlatform }) {
   if (platform === 'external') {
     return (
       <p>

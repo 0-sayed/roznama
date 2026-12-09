@@ -99,11 +99,9 @@ test('builds anonymous choices and opens every approved help sheet', async ({
     page.getByRole('heading', { name: copy.home.title }),
   ).toBeVisible();
   await expect(page.getByText(landingCopy.hero.lead)).toBeVisible();
-  const install = page
-    .locator('details')
-    .filter({ hasText: 'كيف أثبّت روزنامة الأنظمة؟' });
-  await expect(install.locator('summary')).toBeVisible();
-  await expect(install.locator('ol')).toBeHidden();
+  await expect(
+    page.getByRole('region', { name: landingCopy.install.title }),
+  ).toBeVisible();
   await expect(
     page.getByRole('banner').getByRole('link', { name: 'تسجيل الدخول' }),
   ).toHaveAttribute('href', '/sign-in');

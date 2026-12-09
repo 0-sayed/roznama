@@ -82,7 +82,9 @@ test('late Chromium offer and appinstalled update all install controls', async (
   await expect(card(page)).toHaveCount(0);
   await expect(headerButton(page)).toHaveCount(0);
   await page.goto('/');
-  await expect(page.getByText('كيف أثبّت روزنامة الأنظمة؟')).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'نزّل روزنامة على جوالك' }),
+  ).toHaveCount(0);
 });
 
 test('Safari instructions, focus return and a fourteen-day card snooze', async ({

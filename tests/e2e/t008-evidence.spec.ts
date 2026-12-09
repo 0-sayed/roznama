@@ -156,11 +156,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
           }
           await expect(heroAction).toBeFocused();
           await screenshot('focus');
-          const install = page
-            .locator('summary')
-            .filter({ hasText: 'كيف أثبّت روزنامة الأنظمة؟' });
-          await install.click();
-          await expect(install.locator('..').getByRole('list')).toBeVisible();
+          const install = page.getByRole('region', {
+            name: 'نزّل روزنامة على جوالك',
+          });
+          await install.scrollIntoViewIfNeeded();
+          await expect(install.getByRole('tabpanel')).toBeVisible();
           await screenshot('install');
         } finally {
           await context.close();
